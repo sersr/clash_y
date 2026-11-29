@@ -59,6 +59,19 @@ func (s *Scheduler) Stop() {
 	<-s.done
 }
 
+// Close ends the loop without waiting for it to unwind.
+//
+// The desktop daemon rebuilds a scheduler whenever the profile's config
+// directory changes, and it does that while holding the runtime lock the loop
+// needs in its apply callback: waiting there would deadlock, and the loop exits
+// on its own as soon as it sees the closed channel.
+func (s *Scheduler) Close() {
+	if s == nil {
+		return
+	}
+	s.once.Do(func() { close(s.stop) })
+}
+
 // Wake makes the loop re-read the schedule, e.g. after the app switched
 // profiles through the control API. It never blocks.
 func (s *Scheduler) Wake() {
@@ -114,17 +127,11 @@ func (s *Scheduler) refresh() {
 		return
 	}
 
-	refreshErr := profilerefresh.RefreshFile(s.dir, schedule.URL, schedule.Script)
+	// 下载与「记录这次尝试」都收在 profilerefresh 里：桌面守护进程、移动端
+	// tunnel 和 profile API 走的都是同一个函数，失败也照样推进 lastUpdate。
+	refreshErr := profilerefresh.RefreshAndRecord(s.dir, schedule)
 	if refreshErr != nil {
 		s.logf("scheduled profile refresh failed: %v", refreshErr)
-	}
-
-	schedule.LastUpdateMs = time.Now().UnixMilli()
-	if err := profileschedule.Save(s.dir, schedule); err != nil {
-		s.logf("record profile refresh: %v", err)
-	}
-
-	if refreshErr != nil {
 		return
 	}
 	if err := s.apply(); err != nil {

@@ -287,10 +287,16 @@ func (c *coreRuntime) applyRefreshedConfig(dir string) error {
 
 	c.mu.Lock()
 	vpnEnabled := c.desiredVPN
+	proxyActive := c.proxyActive
 	restart := c.started && c.configDir == dir
 	var restartErr error
 	if restart {
 		restartErr = c.restartLocked(dir, vpnEnabled)
+		// 新配置里带着 mixed-port/tun，重放会把代理「顺手打开」；代理本来是
+		// 关着的（stop 之后），重放完要再关回去，保持 stop 的语义。
+		if restartErr == nil && !proxyActive {
+			restartErr = c.disableProxyLocked()
+		}
 	}
 	c.mu.Unlock()
 
@@ -435,17 +441,19 @@ func (p *clashProfile) displayName() string {
 	}
 }
 
-// nextUpdateDelay reports when this profile is refreshed again. The rule (and
-// the floor that keeps a fresh start from downloading immediately) lives in
-// internal/profileschedule so the desktop daemon, the mobile services and the
-// app all wait the same time. A profile the app never downloaded has no
-// schedule here, matching `ClashProfile.nextUpdateDelay`.
-func (p *clashProfile) nextUpdateDelay(now time.Time) (time.Duration, bool) {
-	last, ok := parseProfileTime(p.UpdateTime)
-	if !ok {
-		return 0, false
+// schedule converts the profile to the refresh schedule both the scheduler and
+// GET /clash/schedule read. A profile without a subscription URL or interval
+// has no schedule, and nil is what deletes the stored one.
+func (p *clashProfile) schedule(lastUpdateMs int64) *profileschedule.Schedule {
+	if p.URL == "" || p.UpdateInterval <= 0 {
+		return nil
 	}
-	return profileschedule.Delay(now, last, p.UpdateInterval, profileschedule.DesktopSettleDelay)
+	return &profileschedule.Schedule{
+		URL:             p.URL,
+		Script:          p.Script,
+		IntervalMinutes: p.UpdateInterval,
+		LastUpdateMs:    lastUpdateMs,
+	}
 }
 
 func parseProfileTime(value string) (time.Time, bool) {
@@ -504,11 +512,15 @@ type coreRuntime struct {
 	// proxyActive 表示入站监听（mixed 等）是否在跑。started 只说明内核与控制器
 	// 是否胜任；关闭代理后 proxyActive=false 而 started 仍为 true，/proxies 等
 	// 控制器 API 继续可用。
-	proxyActive  bool
-	runtimeVPN   bool
-	configDir    string
-	profile      *clashProfile
-	profileTimer *time.Timer
+	proxyActive bool
+	runtimeVPN  bool
+	configDir   string
+	profile     *clashProfile
+	// scheduler 是订阅刷新的定时器：桌面端和 mobile tunnel 共用
+	// internal/profilescheduler 这一套实现，只是桌面端把 dir 跟着 profile 换、
+	// 并把 settle 换成长一些的 DesktopSettleDelay。
+	scheduler    *profilescheduler.Scheduler
+	schedulerDir string
 	tunInterface string
 
 	// Desired state, hydrated from disk and changed only by API commits.
@@ -679,10 +691,7 @@ func (c *coreRuntime) stop() error {
 	if err := c.stopLocked(); err != nil {
 		return err
 	}
-	if c.profileTimer != nil {
-		c.profileTimer.Stop()
-		c.profileTimer = nil
-	}
+	c.closeSchedulerLocked()
 	c.profile = nil
 	return nil
 }
@@ -692,23 +701,22 @@ func (c *coreRuntime) stop() error {
 func (c *coreRuntime) shutdown() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.profileTimer != nil {
-		c.profileTimer.Stop()
-		c.profileTimer = nil
-	}
+	c.closeSchedulerLocked()
 	return c.stopLocked()
 }
 
 func (c *coreRuntime) replaceProfileLocked(profile *clashProfile) {
 	c.profile = profile
 	c.mirrorScheduleLocked()
-	c.scheduleProfileUpdateLocked()
+	c.syncSchedulerLocked()
 }
 
-// mirrorScheduleLocked writes the refresh schedule to the state file the
-// control API reads, so GET /clash/schedule answers the same on desktop as in a
-// tunnel process. The desktop timer below stays the owner of when it fires; both
-// sides use the rule in internal/profileschedule.
+// mirrorScheduleLocked writes the refresh schedule to the file the control API
+// and the scheduler read, so GET /clash/schedule answers the same on desktop as
+// in a tunnel process.
+//
+// 只有 profile 变化时才写一次：之后 lastUpdate 由 scheduler 在真正下载后自己
+// 更新。写入时保留文件里更新的那条记录，避免把「刚刷过」的订阅当成过期。
 func (c *coreRuntime) mirrorScheduleLocked() {
 	if c.profile == nil || c.profile.ConfigDir == "" {
 		return
@@ -717,35 +725,50 @@ func (c *coreRuntime) mirrorScheduleLocked() {
 	if updated, ok := parseProfileTime(c.profile.UpdateTime); ok {
 		last = updated.UnixMilli()
 	}
-	var schedule *profileschedule.Schedule
-	if c.profile.URL != "" && c.profile.UpdateInterval > 0 {
-		schedule = &profileschedule.Schedule{
-			URL:             c.profile.URL,
-			Script:          c.profile.Script,
-			IntervalMinutes: c.profile.UpdateInterval,
-			LastUpdateMs:    last,
-		}
+	if existing, err := profileschedule.Load(c.profile.ConfigDir); err == nil &&
+		existing != nil && existing.LastUpdateMs > last {
+		last = existing.LastUpdateMs
 	}
-	if err := profileschedule.Save(c.profile.ConfigDir, schedule); err != nil {
+	if err := profileschedule.Save(c.profile.ConfigDir, c.profile.schedule(last)); err != nil {
 		logf("write profile schedule: %v", err)
 	}
 }
 
-func (c *coreRuntime) scheduleProfileUpdateLocked() {
-	if c.profileTimer != nil {
-		c.profileTimer.Stop()
-		c.profileTimer = nil
+// syncSchedulerLocked keeps one scheduler alive for the profile's config
+// directory. A profile switch with a different directory rebuilds it; a switch
+// inside the same directory only wakes it so it re-reads the schedule.
+func (c *coreRuntime) syncSchedulerLocked() {
+	dir := ""
+	if c.profile != nil {
+		dir = c.profile.ConfigDir
 	}
-	if c.profile == nil {
+	if c.scheduler != nil && c.schedulerDir == dir {
+		c.scheduler.Wake()
+		return
+	}
+	c.closeSchedulerLocked()
+	if dir == "" {
 		return
 	}
 
-	delay, ok := c.profile.nextUpdateDelay(time.Now())
-	if !ok {
+	scheduler := profilescheduler.New(dir, logf, func() error {
+		return c.applyRefreshedConfig(dir)
+	})
+	scheduler.Settle = profileschedule.DesktopSettleDelay
+	scheduler.Start()
+	c.scheduler = scheduler
+	c.schedulerDir = dir
+}
+
+func (c *coreRuntime) closeSchedulerLocked() {
+	if c.scheduler == nil {
 		return
 	}
-	target := c.profile
-	c.profileTimer = time.AfterFunc(delay, func() { c.updateFromSubscription(target) })
+	// Close 而不是 Stop：Stop 会等循环退出，而循环里的 apply 回调要拿 c.mu，
+	// 这里正持着锁。
+	c.scheduler.Close()
+	c.scheduler = nil
+	c.schedulerDir = ""
 }
 
 // runLocked starts (or restarts) the core for configDir. The caller holds mu.
@@ -1142,52 +1165,11 @@ func (c *coreRuntime) clearAPIState() error {
 }
 
 // ------------------------------------------------------------- subscription
-
-func (c *coreRuntime) updateFromSubscription(target *clashProfile) {
-	c.mu.Lock()
-	if c.profile != target {
-		c.scheduleProfileUpdateLocked()
-		c.mu.Unlock()
-		return
-	}
-	c.mu.Unlock()
-
-	err := c.refreshConfig(target)
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.profile != target {
-		// Stopped or switched while the config was downloading.
-		return
-	}
-	if err != nil {
-		logf("profile update failed: %v", err)
-		c.profile = target.withUpdateTime(time.Now())
-		c.mirrorScheduleLocked()
-		c.scheduleProfileUpdateLocked()
-		return
-	}
-	c.profile = target.withUpdateTime(time.Now())
-	c.mirrorScheduleLocked()
-	c.scheduleProfileUpdateLocked()
-	logf("profile updated: %s", target.displayName())
-}
-
-// refreshConfig downloads the subscription and restarts the core with the
-// refreshed config. The previous config file is restored when the restart
-// fails.
 //
-// The download, the profile script and the overlay of app-owned keys live in
-// internal/profilerefresh, the same code the mobile runtimes use: the script
-// runs on the downloaded config first and the app's own settings (mode,
-// mixed-port, tun, dns, ...) are applied on top, so they win over anything the
-// script produced.
-func (c *coreRuntime) refreshConfig(profile *clashProfile) error {
-	if err := profilerefresh.RefreshFile(profile.ConfigDir, profile.URL, profile.Script); err != nil {
-		return err
-	}
-	return c.applyRefreshedConfig(profile.ConfigDir)
-}
+// 订阅刷新的定时与「下载 + 记录 lastUpdate」都不在这个文件里：定时归
+// internal/profilescheduler（桌面与移动端同一套），下载归
+// internal/profilerefresh.RefreshAndRecord。这里只负责下载完成后把新配置灌进
+// 正在跑的内核（applyRefreshedConfig）。
 
 func (c *coreRuntime) watchTunHealth(ctx context.Context) {
 	ticker := time.NewTicker(tunHealthInterval)
@@ -1708,12 +1690,12 @@ func handleProfileRoute(r *http.Request, hooks ProfileHooks, logf func(format st
 		return Error("config dir is empty"), http.StatusOK
 	}
 
-	schedule := &profileschedule.Schedule{
-		URL:             strings.TrimSpace(request.URL),
-		Script:          request.Script,
-		IntervalMinutes: request.UpdateInterval,
-		LastUpdateMs:    parseUpdateTime(request.UpdateTime),
+	profile := clashProfile{
+		URL:            strings.TrimSpace(request.URL),
+		Script:         request.Script,
+		UpdateInterval: request.UpdateInterval,
 	}
+	schedule := profile.schedule(parseUpdateTime(request.UpdateTime))
 	if !schedule.Scheduled() {
 		// A profile without a url or interval is still a valid selection: drop
 		// the schedule so the tunnel stops downloading on its own.
@@ -1788,20 +1770,14 @@ func handleScheduleRoute(r *http.Request, hooks ProfileHooks) (*Response, int) {
 	return OK(schedulePayload(schedule)), http.StatusOK
 }
 
-// refreshProfile downloads the subscription of schedule, rewrites config.yaml
-// and records the attempt. A failed download still counts as an attempt, so the
-// next one waits a full interval instead of retrying in a tight loop.
+// refreshProfile downloads the subscription of schedule and records the
+// attempt; the download itself lives in internal/profilerefresh so the API, the
+// scheduler and the daemon all share one implementation.
 func refreshProfile(configDir string, schedule *profileschedule.Schedule) error {
 	refreshMu.Lock()
 	defer refreshMu.Unlock()
 
-	refreshErr := profilerefresh.RefreshFile(configDir, schedule.URL, schedule.Script)
-
-	schedule.LastUpdateMs = time.Now().UnixMilli()
-	if err := profileschedule.Save(configDir, schedule); err != nil && refreshErr == nil {
-		return err
-	}
-	return refreshErr
+	return profilerefresh.RefreshAndRecord(configDir, schedule)
 }
 
 // listenSocket serves the API on `<configDir>/cs.sock`; the caller closes the
@@ -1869,14 +1845,8 @@ func delayMilliseconds(delay time.Duration, ok bool) int64 {
 func parseUpdateTime(value any) int64 {
 	switch typed := value.(type) {
 	case string:
-		if typed == "" {
-			return 0
-		}
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"} {
-			parsed, err := time.ParseInLocation(layout, typed, time.Local)
-			if err == nil {
-				return parsed.UnixMilli()
-			}
+		if parsed, ok := parseProfileTime(typed); ok {
+			return parsed.UnixMilli()
 		}
 		return 0
 	case float64:

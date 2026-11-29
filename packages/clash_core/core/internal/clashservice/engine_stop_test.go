@@ -346,6 +346,19 @@ rules:
 		t.Fatalf("stop(关代理) 之后 TUN 应为关闭")
 	}
 
+	// 关代理期间来一次订阅刷新（applyRefreshedConfig 重放配置）：新配置里的
+	// mixed-port 不能把端口顺手打开，stop 的语义要保持住。
+	if err := core.applyRefreshedConfig(dir); err != nil {
+		t.Fatalf("applyRefreshedConfig: %v", err)
+	}
+	if err := proxyDialable(port); err == nil {
+		t.Fatalf("刷新配置之后 %d 端口又被打开了", port)
+	}
+	apiAnswers(t, socketPath)
+	if !core.isStarted() {
+		t.Fatalf("刷新配置不应停掉内核")
+	}
+
 	// 代理关着也能再开回来
 	if res := (desktopHost{}).StopVPN(); res.Code != 0 {
 		t.Fatalf("stopVpn: %s", res.Msg)
