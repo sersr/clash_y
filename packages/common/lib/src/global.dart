@@ -26,11 +26,12 @@ abstract final class G {
 
   static Future<void> init() async {
     await [
-      getApplicationDocumentsDirectory().then((docDir) {
-        _appPath = join(docDir.path, 'clashy');
-      }),
       getApplicationSupportDirectory().then((dir) {
         _appSubPath = join(dir.path, 'clashy');
+        return Hives.init(join(appSubPath, 'hives'));
+      }),
+      getApplicationDocumentsDirectory().then((docDir) {
+        _appPath = join(docDir.path, 'clashy');
       }),
       getApplicationCacheDirectory().then((cache) {
         _appCachePath = join(cache.path, 'clashy');
@@ -45,8 +46,6 @@ abstract final class G {
       .iOS => await ClashService.iosControlSocketPath,
       _ => join(appCachePath, 'clash_config', 'socket_clash.sock'),
     };
-
-    return Hives.init(join(appSubPath, 'hives'));
   }
 
   @visibleForTesting

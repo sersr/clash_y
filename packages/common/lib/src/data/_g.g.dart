@@ -422,16 +422,16 @@ Map<String, dynamic> _$ProfileScriptModelToJson(ProfileScriptModel instance) =>
     };
 
 WindowRect _$WindowRectFromJson(Map<String, dynamic> json) => WindowRect(
-  top: (json['top'] as num?)?.toDouble() ?? 0,
-  left: (json['left'] as num?)?.toDouble() ?? 0,
-  right: (json['right'] as num?)?.toDouble() ?? 0,
-  bottom: (json['bottom'] as num?)?.toDouble() ?? 0,
+  dx: (json['dx'] as num?)?.toDouble() ?? 0,
+  dy: (json['dy'] as num?)?.toDouble() ?? 0,
+  width: (json['width'] as num?)?.toDouble() ?? 0,
+  height: (json['height'] as num?)?.toDouble() ?? 0,
 );
 
 Map<String, dynamic> _$WindowRectToJson(WindowRect instance) =>
     <String, dynamic>{
-      'top': instance.top,
-      'left': instance.left,
-      'right': instance.right,
-      'bottom': instance.bottom,
+      'dx': instance.dx,
+      'dy': instance.dy,
+      'width': instance.width,
+      'height': instance.height,
     };

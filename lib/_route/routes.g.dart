@@ -36,6 +36,17 @@ class Routes {
     List<NavigatorObserver> observers,
     bool updateLocation,
   ) {
+    __home = NPage(
+      path: 'home',
+      pageBuilder: (entry) {
+        return MaterialIgnorePage(
+          key: entry.pageKey,
+          entry: entry,
+          child: const Home(),
+        );
+      },
+    );
+
     __applicationList = NPage(
       path: 'applicationList',
       pageBuilder: (entry) {
@@ -111,8 +122,9 @@ class Routes {
       },
     );
 
-    _home = NPageMain(
+    _splashPage = NPageMain(
       pages: [
+        __home,
         __applicationList,
         __profileScriptPage,
         __scriptEdit,
@@ -125,14 +137,14 @@ class Routes {
         return MaterialIgnorePage(
           key: entry.pageKey,
           entry: entry,
-          child: const Home(),
+          child: const SplashPage(),
         );
       },
     );
 
     NRouterJsonTransfrom.putToJsonFn<ProfileScriptModel>((null,));
     _router = NRouter(
-      rootPage: _home,
+      rootPage: _splashPage,
       params: params,
       extra: extra,
       groupId: groupId,
@@ -143,6 +155,8 @@ class Routes {
 
   late final NRouter _router;
   static NRouter get router => _instance!._router;
+  late final NPage __home;
+  static NPage get _home => _instance!.__home;
   late final NPage __applicationList;
   static NPage get _applicationList => _instance!.__applicationList;
   late final NPage __profileScriptPage;
@@ -155,12 +169,18 @@ class Routes {
   static NPage get _clashSettings => _instance!.__clashSettings;
   late final NPage __webDavBackupPage;
   static NPage get _webDavBackupPage => _instance!.__webDavBackupPage;
-  late final NPageMain _home;
-  static NPageMain get home => _instance!._home;
+  late final NPageMain _splashPage;
+  static NPageMain get splashPage => _instance!._splashPage;
 }
 
 class NavRoutes {
   NavRoutes._();
+
+  /// [groupId]
+  /// see: [NPage.newGroupKey]
+  static RouterAction home({dynamic groupId}) {
+    return RouterAction(Routes._home, Routes.router, groupId: groupId);
+  }
 
   /// [groupId]
   /// see: [NPage.newGroupKey]
@@ -229,7 +249,7 @@ class NavRoutes {
 
   /// [groupId]
   /// see: [NPage.newGroupKey]
-  static RouterAction home({dynamic groupId}) {
-    return RouterAction(Routes.home, Routes.router, groupId: groupId);
+  static RouterAction splashPage({dynamic groupId}) {
+    return RouterAction(Routes.splashPage, Routes.router, groupId: groupId);
   }
 }

@@ -9,13 +9,15 @@ import '../pages/clash_settings/clash_settings.dart';
 import '../pages/clash_settings/script_edit.dart';
 import '../pages/clash_settings/script_select.dart';
 import '../pages/home/home.dart';
+import '../pages/splash/splash_page.dart';
 import '../pages/webdav_backup/webdav_backup.dart';
 
 part 'routes.g.dart';
 
 @RouterMain(
-  page: Home,
+  page: SplashPage,
   pages: [
+    RouterPage(page: Home),
     RouterPage(name: 'applicationList', page: ApplicationListPage),
     RouterPage(page: ProfileScriptPage),
     .new(page: ScriptEdit),
