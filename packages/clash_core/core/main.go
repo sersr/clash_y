@@ -184,9 +184,24 @@ func prepare(configDir *C.char) *C.char {
 // up-to-date. The supplied fd is owned by mihomo after a successful call.
 //
 //export startTun
-func startTun(configDir *C.char, fd C.int) *C.char {
+func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	mu.Lock()
 	defer mu.Unlock()
+
+	// The platform tunnel already exists before this call: Android's
+	// establish() took over routing and the system lists the VPN as on, even
+	// while sing-tun is still coming up. Announce it right away — parsing the
+	// config and building the stack cost a second or more on a cold start, and
+	// waiting would make the app show "off" right after the user opens it.
+	// Every error path below returns a message, which rolls this back.
+	if fd > 0 {
+		tunAlive.Store(true)
+		defer func() {
+			if ret != nil {
+				tunAlive.Store(false)
+			}
+		}()
+	}
 
 	enableEmbeddedConfigUpdates()
 	// Serve the profile API before anything slow (geodata, parse, TUN), so the
@@ -250,7 +265,6 @@ func startTun(configDir *C.char, fd C.int) *C.char {
 	tunFd = int(fd)
 	tunListener = listener
 	started = true
-	tunAlive.Store(true)
 	startTrafficReport()
 
 	// The API started above keeps refreshing the subscription while the app is
