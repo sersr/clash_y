@@ -1,9 +1,11 @@
+import 'dart:ui';
+
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
 
 class ClashApp extends StatefulWidget {
   const ClashApp({super.key});
@@ -14,7 +16,6 @@ class ClashApp extends StatefulWidget {
 
 class _ClashAppState extends State<ClashApp> {
   Widget _build(BuildContext context) {
-    CupertinoPageTransitionsBuilder;
     return MaterialApp.router(
       routerConfig: router,
       restorationScopeId: 'clashy',
@@ -30,6 +31,21 @@ class _ClashAppState extends State<ClashApp> {
         extensions: [AppColorsType.dark.colors],
       ),
       themeMode: AppSettings.themeMode.value,
+      shortcuts: {
+        SingleActivator(
+          LogicalKeyboardKey.keyW,
+          control: defaultTargetPlatform != .macOS,
+          meta: defaultTargetPlatform == .macOS,
+        ): const QuitIntent(),
+      },
+      actions: {
+        QuitIntent: CallbackAction<QuitIntent>(
+          onInvoke: (intent) {
+            WidgetsBinding.instance.exitApplication(AppExitType.required);
+            return null;
+          },
+        ),
+      },
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) {
         return UnFocus(child: child);
@@ -41,4 +57,8 @@ class _ClashAppState extends State<ClashApp> {
   Widget build(BuildContext context) {
     return _build.cs;
   }
+}
+
+class QuitIntent extends Intent {
+  const QuitIntent();
 }
