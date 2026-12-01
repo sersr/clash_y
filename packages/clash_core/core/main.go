@@ -39,6 +39,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"unsafe"
 
 	"github.com/metacubex/mihomo/config"
@@ -65,6 +67,18 @@ var (
 	started     bool
 	tunListener *sing_tun.Listener
 
+	// tunAlive mirrors "the platform tunnel is up right now". It is the single
+	// source of truth behind /clash/vpn/status: a socket-only answer would keep
+	// reporting true after stopTun, and a persisted file keeps reporting true
+	// after the process is killed.
+	tunAlive atomic.Bool
+
+	// tunFd is the descriptor handed to sing-tun by startTun. It is closed again
+	// on stop/stopTun as a backstop: sing-tun does not reliably release a
+	// descriptor it was handed (instead of opening one itself), and an fd left
+	// open keeps the Android VPN interface — and its status bar icon — alive.
+	tunFd = -1
+
 	// profileAPI guards the profile service the tunnel process serves.
 	profileMu  sync.Mutex
 	profileAPI *clashservice.Server
@@ -85,12 +99,21 @@ func start(configDir *C.char) *C.char {
 		resetTunListener()
 	}
 
+	// Serve the profile API before anything slow (geodata, parse), so the app
+	// gets its control socket in milliseconds instead of waiting for the whole
+	// configuration to load. startTun() does the same.
+	serveProfileAPI(C.GoString(configDir))
+
 	if err := setHomeDir(C.GoString(configDir)); err != nil {
 		return cError(err)
 	}
 	ensureGeodata()
 
 	if err := hub.Parse(nil); err != nil {
+		// The socket is up before the config is loaded; a failed start must take
+		// it down again, otherwise the app connects to an API whose core never
+		// came up and reads that as "started".
+		closeProfileAPI()
 		return cError(fmt.Errorf("start core: %w", err))
 	}
 
@@ -99,10 +122,6 @@ func start(configDir *C.char) *C.char {
 	// 「起内核」不开代理：控制器 API 就绪即可，入站端口不监听、TUN 也不装。
 	// 开代理走 startTun()，关代理走 stopTun()。
 	clashservice.CloseInboundListeners()
-
-	// The profile API does not need TUN: with the core running the app can
-	// already switch the subscription and have it applied.
-	serveProfileAPI(C.GoString(configDir))
 	return nil
 }
 
@@ -110,6 +129,21 @@ func resetTunListener() {
 	// ReCreateTun serializes against config reloads and clears mihomo's cached
 	// configuration without modifying the mihomo subproject.
 	listener.ReCreateTun(LC.Tun{}, tunnel.Tunnel)
+}
+
+// closeTunFd closes the descriptor startTun handed to sing-tun. sing-tun is
+// supposed to own it, but on Android it does not always release it on Close,
+// and an open tun fd keeps the VpnService interface up: the VPN icon stays in
+// the status bar and packets keep arriving on an interface nobody reads.
+func closeTunFd() {
+	if tunFd <= 0 {
+		return
+	}
+	fd := tunFd
+	tunFd = -1
+	if err := syscall.Close(fd); err != nil {
+		mlog.Debugln("close tun fd %d: %v", fd, err)
+	}
 }
 
 // prepare downloads the GeoIP/GeoSite databases the configuration references
@@ -199,6 +233,8 @@ func startTun(configDir *C.char, fd C.int) *C.char {
 
 	if fd <= 0 {
 		started = true
+		tunAlive.Store(false)
+		stopTrafficReport()
 		return nil
 	}
 
@@ -206,11 +242,16 @@ func startTun(configDir *C.char, fd C.int) *C.char {
 	listener, err := sing_tun.New(options, tunnel.Tunnel)
 	if err != nil {
 		executor.Shutdown()
+		tunAlive.Store(false)
+		stopTrafficReport()
 		return cError(fmt.Errorf("start tun: %w", err))
 	}
 
+	tunFd = int(fd)
 	tunListener = listener
 	started = true
+	tunAlive.Store(true)
+	startTrafficReport()
 
 	// The API started above keeps refreshing the subscription while the app is
 	// suspended, and it also applies the refreshed config to this TUN.
@@ -307,6 +348,9 @@ func stop() *C.char {
 		_ = tunListener.Close()
 		tunListener = nil
 	}
+	closeTunFd()
+	tunAlive.Store(false)
+	stopTrafficReport()
 
 	if started {
 		executor.Shutdown()
@@ -332,7 +376,21 @@ func stopTun() *C.char {
 	mu.Lock()
 	defer mu.Unlock()
 
+	// 必须显式关闭这个 listener：它由本文件用 sing_tun.New 直接创建，没有登记到
+	// mihomo 的 tunLister 上，resetTunListener() 的 ReCreateTun 认不出它（配置
+	// 相等时直接 return）。只调 ReCreateTun 的话 dup 出去的 tun fd 一直开着，
+	// 系统的 VPN 图标不消失，TUN 还在往里灌 DNS——Android 上表现为「关闭代理
+	// 后仍然有流量、状态栏还挂着 VPN」。
+	if tunListener != nil {
+		if err := tunListener.Close(); err != nil {
+			mlog.Warnln("close tun: %v", err)
+		}
+		tunListener = nil
+	}
+	closeTunFd()
 	resetTunListener()
+	tunAlive.Store(false)
+	stopTrafficReport()
 	tunnel.OnSuspend()
 	// executor.Shutdown 只关 TUN，进程常驻时不显式关入站监听的话，关掉代理
 	// 之后 mixed 端口仍然对外监听，别的 app 直接把该端口当代理就能用。
@@ -381,7 +439,9 @@ func serveProfileAPI(configDir string) {
 		profileAPI.Close()
 		profileAPI = nil
 	}
-	server, err := clashservice.ServeTunnel(configDir, applyConfigFile)
+	server, err := clashservice.ServeTunnel(configDir, applyConfigFile, func() bool {
+		return tunAlive.Load()
+	})
 	if err != nil {
 		// Silence here hid a socket that never appeared: the app then only saw
 		// ENOENT on cs.sock. Keep the error visible in the core log instead.

@@ -53,7 +53,7 @@ func TestServeTunnelServesTheControlAPI(t *testing.T) {
 	server, err := ServeTunnel(dir, func(string) error {
 		applied++
 		return nil
-	})
+	}, func() bool { return true })
 	if err != nil {
 		t.Fatalf("serve tunnel: %v", err)
 	}

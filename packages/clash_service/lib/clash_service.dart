@@ -13,6 +13,7 @@ import 'src/service/clash_service_linux.dart';
 import 'src/service/clash_service_macos_cmd.dart';
 
 export 'package:server/server.dart';
+export 'src/service/api.dart' show ClashStatus;
 
 const fs = f.LocalFileSystem();
 
@@ -249,19 +250,18 @@ abstract final class ClashService {
     if (Platform.isAndroid) {
       final requested = await android.AndroidVpnService.start(
         profile.configDir,
-        profileUrl: profile.url,
         profileName: profile.name,
-        script: profile.script,
         controllerSocketPath: controllerSocketPath,
-        updateIntervalMinutes: profile.updateInterval,
-        updateTime: profile.updateTime,
         allowList: allowList,
         allowedApplications: allowedApplications,
         disallowedApplications: disallowedApplications,
       );
       if (!requested) return false;
       // Android establishes the TUN inside the `:vpn` process after the intent
-      // returns; until then the platform still reports the previous state.
+      // returns, and cs.sock only appears once the core (and the TUN) are up.
+      // Wait for the socket first so the status below is answered by the core
+      // that is actually running, then confirm the tunnel itself.
+      if (!await waitForService()) return false;
       return _waitForVpnState(true);
     }
 
@@ -346,8 +346,19 @@ abstract final class ClashService {
     return false;
   }
 
+  /// core 推送的实时状态：连接建立、TUN 开合、每 30 秒心跳各一帧。
+  ///
+  /// 移动端与桌面的 core 都在 `cs.sock` 上提供这条流；iOS 的隧道跟着系统
+  /// 走，没有控制 socket，返回空流，调用方回到轮询。
+  static Stream<ClashStatus> watchStatus() {
+    if (Platform.isIOS) return Stream<ClashStatus>.empty();
+    return ClashServiceApi.watchStatus();
+  }
+
   static Future<bool> isVpnActive() async {
-    if (Platform.isAndroid) return android.AndroidVpnService.isVpnActive();
+    // Android 也问 cs.sock：状态由 core 依据真实 TUN 回答。之前是读服务进程
+    // 落盘的标记，进程被杀或手机重启后它仍写着「1」，首页就会一直转圈。
+    if (Platform.isAndroid) return ClashServiceApi.isVpnActive();
     if (Platform.isIOS) return IOSVpnService.isActive();
     if (_isDesktop) return ClashServiceApi.isVpnActive();
     return false;
@@ -364,12 +375,8 @@ abstract final class ClashService {
     if (Platform.isAndroid) {
       return android.AndroidVpnService.startCore(
         profile.configDir,
-        profileUrl: profile.url,
         profileName: profile.name,
-        script: profile.script,
         controllerSocketPath: controllerSocketPath,
-        updateIntervalMinutes: profile.updateInterval,
-        updateTime: profile.updateTime,
       );
     }
 
@@ -410,12 +417,8 @@ abstract final class ClashService {
     if (!Platform.isAndroid) return false;
     return android.AndroidVpnService.reloadConfig(
       profile.configDir,
-      profileUrl: profile.url,
       profileName: profile.name,
-      script: profile.script,
       controllerSocketPath: controllerSocketPath,
-      updateIntervalMinutes: profile.updateInterval,
-      updateTime: profile.updateTime,
     );
   }
 

@@ -37,17 +37,16 @@ The Android service and its support classes are implemented in Kotlin:
 | File | Purpose |
 | --- | --- |
 | `android/src/main/kotlin/io/aote/vpnService/ClashVpnService.kt` | The `VpnService` that establishes the TUN device and owns mihomo's lifetime. |
-| `android/src/main/kotlin/io/aote/vpnService/ClashCore.kt` | Native methods into `libclash` (provided by `package:clash_core`). |
+| `android/src/main/kotlin/io/aote/vpnService/ClashCore.kt` | Native methods into `libclash` (provided by `package:clash_core`); traffic samples arrive through its `TrafficListener` callback. |
 | `android/src/main/kotlin/io/aote/vpnService/VpnServiceContract.kt` | The actions/extras shared with `lib/src/android_vpn_service.dart`. |
 | `android/src/main/kotlin/io/aote/vpnService/ProfileConfigUpdater.kt` | Downloads subscriptions and merges app-owned configuration blocks. |
-| `android/src/main/kotlin/io/aote/vpnService/TrafficMonitor.kt` | Reads live upload/download rates from mihomo's Unix controller socket for the foreground notification. |
 | `android/src/main/AndroidManifest.xml` | Declares the service and the foreground-service permissions. |
 
 Dart talks to the service purely through the `Intent` extras defined in
 `VpnServiceContract.kt`; the two sides must stay in sync.
 
-The Android framework bindings and the `VpnStateStore` bridge used by Dart are
-generated with JNIgen into `lib/src/generated/`. The service component class
+The Android framework bindings used by Dart are generated with JNIgen into
+`lib/src/generated/`. The service component class
 lookup remains handwritten because JNIgen does not generate bindings for the
 Kotlin service class from its source. Regenerate the bindings from this package
 directory after `dart pub get` with:

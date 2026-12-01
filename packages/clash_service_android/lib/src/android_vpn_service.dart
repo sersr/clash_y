@@ -51,12 +51,8 @@ abstract final class AndroidVpnService {
   /// This keeps the controller API available while the VPN switch is off.
   static Future<bool> startCore(
     String configDir, {
-    String? profileUrl,
     String? profileName,
-    String? script,
     String? controllerSocketPath,
-    int? updateIntervalMinutes,
-    DateTime? updateTime,
   }) async {
     if (!isSupported) return false;
 
@@ -70,24 +66,27 @@ abstract final class AndroidVpnService {
     if (context == null) return false;
 
     try {
+      final waiter = _StartWaiter.create();
       final intent = _serviceIntent(context, _Contract.actionStartCore);
       try {
         _putString(intent, _Contract.extraConfigDir, directory);
-        _putProfile(
-          intent,
-          profileUrl,
-          profileName,
-          script,
-          controllerSocketPath,
-          updateIntervalMinutes,
-          updateTime,
-        );
+        _putProfile(intent, profileName, controllerSocketPath);
+        if (waiter != null) {
+          _putResultReceiver(intent, waiter.receiver);
+        }
         _startService(context, intent);
       } finally {
         intent.release();
       }
       _log('Asked ClashVpnService to start mihomo without a VPN interface');
-      return true;
+      if (waiter == null) {
+        return true;
+      }
+      try {
+        return await _awaitServiceResult(waiter, action: 'start the core');
+      } finally {
+        waiter.release();
+      }
     } catch (error, stackTrace) {
       _log('Failed to start mihomo without VPN', error, stackTrace);
       return false;
@@ -100,12 +99,8 @@ abstract final class AndroidVpnService {
   /// the VPN interface is active.
   static Future<bool> reloadConfig(
     String configDir, {
-    String? profileUrl,
     String? profileName,
-    String? script,
     String? controllerSocketPath,
-    int? updateIntervalMinutes,
-    DateTime? updateTime,
   }) async {
     if (!isSupported) return false;
 
@@ -119,15 +114,7 @@ abstract final class AndroidVpnService {
       final intent = _serviceIntent(context, _Contract.actionReloadConfig);
       try {
         _putString(intent, _Contract.extraConfigDir, directory);
-        _putProfile(
-          intent,
-          profileUrl,
-          profileName,
-          script,
-          controllerSocketPath,
-          updateIntervalMinutes,
-          updateTime,
-        );
+        _putProfile(intent, profileName, controllerSocketPath);
         _startService(context, intent);
       } finally {
         intent.release();
@@ -136,23 +123,6 @@ abstract final class AndroidVpnService {
       return true;
     } catch (error, stackTrace) {
       _log('Failed to reload the current configuration', error, stackTrace);
-      return false;
-    } finally {
-      context.release();
-    }
-  }
-
-  /// Reads the VPN-active marker written by the VPN service process.
-  static bool isVpnActive() {
-    if (!isSupported) return false;
-
-    final context = _applicationContext();
-    if (context == null) return false;
-
-    try {
-      return AndroidApi.isVpnActive(context);
-    } catch (error, stackTrace) {
-      _log('Failed to read the VPN active state', error, stackTrace);
       return false;
     } finally {
       context.release();
@@ -171,12 +141,8 @@ abstract final class AndroidVpnService {
   /// which deliberately keeps no runtime status object.
   static Future<bool> start(
     String configDir, {
-    String? profileUrl,
     String? profileName,
-    String? script,
     String? controllerSocketPath,
-    int? updateIntervalMinutes,
-    DateTime? updateTime,
     bool allowList = false,
     List<String> allowedApplications = const <String>[],
     List<String> disallowedApplications = const <String>[],
@@ -202,18 +168,11 @@ abstract final class AndroidVpnService {
         return false;
       }
 
+      final waiter = _StartWaiter.create();
       final intent = _serviceIntent(context, _Contract.actionStart);
       try {
         _putString(intent, _Contract.extraConfigDir, directory);
-        _putProfile(
-          intent,
-          profileUrl,
-          profileName,
-          script,
-          controllerSocketPath,
-          updateIntervalMinutes,
-          updateTime,
-        );
+        _putProfile(intent, profileName, controllerSocketPath);
         _putBoolean(intent, _Contract.extraAllowList, allowList);
         _putStringList(
           intent,
@@ -225,13 +184,23 @@ abstract final class AndroidVpnService {
           _Contract.extraDisallowedApplications,
           disallowedApplications,
         );
+        if (waiter != null) {
+          _putResultReceiver(intent, waiter.receiver);
+        }
         _startService(context, intent);
       } finally {
         intent.release();
       }
 
       _log('Asked ClashVpnService to start with configDir=$directory');
-      return true;
+      if (waiter == null) {
+        return true;
+      }
+      try {
+        return await _awaitServiceResult(waiter, action: 'start');
+      } finally {
+        waiter.release();
+      }
     } catch (error, stackTrace) {
       _log('Failed to start the VPN service', error, stackTrace);
       return false;
@@ -547,37 +516,22 @@ abstract final class AndroidVpnService {
     }
   }
 
-  /// Attaches the profile fields the service needs to refresh `config.yaml`.
+  /// Attaches the profile name and controller socket the service needs for its
+  /// foreground notification.
   ///
-  /// Profile fields are always sent, so clearing the script or update schedule
-  /// also reaches the service. Numbers are strings because the intent contract
-  /// only resolves `putExtra(String, String)`.
+  /// The config and the subscription schedule are owned by the Go core and
+  /// reach it through the control socket, so nothing else travels in the
+  /// intent.
   static void _putProfile(
     Intent intent,
-    String? url,
     String? profileName,
-    String? script,
     String? controllerSocketPath,
-    int? updateIntervalMinutes,
-    DateTime? updateTime,
   ) {
-    _putString(intent, _Contract.extraProfileUrl, url ?? '');
     _putString(intent, _Contract.extraProfileName, profileName ?? '');
-    _putString(intent, _Contract.extraProfileScript, script ?? '');
     _putString(
       intent,
       _Contract.extraControllerSocket,
       controllerSocketPath ?? '',
-    );
-    _putString(
-      intent,
-      _Contract.extraUpdateInterval,
-      '${updateIntervalMinutes ?? 0}',
-    );
-    _putString(
-      intent,
-      _Contract.extraUpdateTime,
-      '${updateTime?.millisecondsSinceEpoch ?? 0}',
     );
   }
 
@@ -616,6 +570,59 @@ abstract final class AndroidVpnService {
     context.startService(intent)?.release();
   }
 
+  /// Attaches [receiver] so the service answers with its start verdict.
+  ///
+  /// `ResultReceiver` is a `Parcelable`: the object is parcelled into the `:vpn`
+  /// process, and its `send()` binds back to this very instance in the app
+  /// process, which is what makes [_StartWaiter] work across the boundary.
+  static void _putResultReceiver(Intent intent, JObject receiver) {
+    final jName = _Contract.extraResultReceiver.toJString();
+    try {
+      intent.putExtra$1(jName, receiver)?.release();
+    } finally {
+      jName.release();
+    }
+  }
+
+  /// How long to wait for the service to answer a start request.
+  ///
+  /// The service builds the TUN and loads `config.yaml` inside the `:vpn`
+  /// process, so this has to cover a cold start. Reaching it means the service
+  /// never answered at all, not that the start was slow.
+  static const Duration serviceResultTimeout = Duration(seconds: 20);
+
+  /// Waits for [waiter] to be answered and reports the verdict.
+  ///
+  /// A refusal is logged with the service's own message
+  /// (`VpnService.establish() returned null`, an empty configuration
+  /// directory, …), which is the whole point of carrying a `ResultReceiver`:
+  /// without it the app could only time out and guess.
+  static Future<bool> _awaitServiceResult(
+    _StartWaiter waiter, {
+    required String action,
+  }) async {
+    final deadline = DateTime.now().add(serviceResultTimeout);
+    String? state = waiter.state;
+    while (state == null) {
+      if (DateTime.now().isAfter(deadline)) {
+        _log('ClashVpnService did not answer the "$action" request within '
+            '${serviceResultTimeout.inSeconds}s');
+        return false;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      state = waiter.state;
+    }
+
+    if (state == 'ok') {
+      _log('ClashVpnService finished the "$action" request');
+      return true;
+    }
+    final reason = state.startsWith('err:') ? state.substring(4) : state;
+    _log('ClashVpnService refused to $action: '
+        '${reason.isEmpty ? 'no reason given' : reason}');
+    return false;
+  }
+
   static void _log(String message, [Object? error, StackTrace? stackTrace]) {
     debugPrint('[clash_service_android] $message');
     if (error != null) {
@@ -641,13 +648,75 @@ abstract final class _Contract {
   static const String actionUpdateProfile =
       'io.aote.vpnService.action.UPDATE_PROFILE';
   static const String extraConfigDir = 'configDir';
-  static const String extraProfileUrl = 'profileUrl';
   static const String extraProfileName = 'profileName';
-  static const String extraProfileScript = 'profileScript';
   static const String extraControllerSocket = 'controllerSocket';
-  static const String extraUpdateInterval = 'updateInterval';
-  static const String extraUpdateTime = 'updateTime';
+  static const String extraResultReceiver = 'resultReceiver';
   static const String extraAllowList = 'allowList';
   static const String extraAllowedApplications = 'allowedApplications';
   static const String extraDisallowedApplications = 'disallowedApplications';
+}
+
+/// Waits for the service to answer one start request.
+///
+/// `ResultReceiver` is abstract and `package:jni` can only proxy interfaces, so
+/// the instance is created on the Kotlin side (`StartResultReceiver`) and read
+/// back through its single `state` field. `ResultReceiver.send` binds to that
+/// very instance, which is why polling works across the process boundary.
+class _StartWaiter {
+  _StartWaiter._(this._class, this._receiver, this._stateField);
+
+  /// Mirrors `io.aote.vpnService.StartResultReceiver`.
+  static const String _className = 'io/aote/vpnService/StartResultReceiver';
+
+  final JClass _class;
+  final JObject _receiver;
+  final JInstanceFieldId _stateField;
+
+  /// Creates the receiver, or returns `null` when the class is unavailable
+  /// (for instance an APK built before it existed) so the caller falls back to
+  /// fire-and-forget.
+  static _StartWaiter? create() {
+    try {
+      final classId = JClass.forName(_className);
+      try {
+        final receiver =
+            classId.constructorId('()V').call<JObject>(classId, const []);
+        return _StartWaiter._(
+          classId,
+          receiver,
+          classId.instanceFieldId('state', 'Ljava/lang/String;'),
+        );
+      } catch (_) {
+        classId.release();
+        rethrow;
+      }
+    } catch (error, stackTrace) {
+      AndroidVpnService._log(
+        'Could not create the start result receiver',
+        error,
+        stackTrace,
+      );
+      return null;
+    }
+  }
+
+  JObject get receiver => _receiver;
+
+  /// `null` while the service has not answered, `"ok"` on success and
+  /// `"err:<reason>"` on refusal.
+  String? get state {
+    final value =
+        _stateField.getNullable<JString, JString>(_receiver, JString.type);
+    if (value == null) return null;
+    try {
+      return value.toDartString();
+    } finally {
+      value.release();
+    }
+  }
+
+  void release() {
+    _receiver.release();
+    _class.release();
+  }
 }

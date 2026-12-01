@@ -14,7 +14,6 @@ import android.os.ParcelFileDescriptor
 import android.os.ResultReceiver
 import android.util.Log
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -108,7 +107,7 @@ class ClashVpnService : VpnService() {
     private var downloadRate = 0L
 
     @Volatile
-    private var trafficMonitor: TrafficMonitor? = null
+    private var trafficListener: ClashCore.TrafficListener? = null
 
     private var lastNotificationTitle: String? = null
     private var lastNotificationText: String? = null
@@ -185,7 +184,6 @@ class ClashVpnService : VpnService() {
         // 授权被撤销：持久化开关同步关闭，避免 sticky 重启再拉起
         cancelPendingWork()
         setEnabled(false)
-        writeVpnActive(false)
         executor.execute {
             cleanup()
             stopForegroundCompat()
@@ -514,7 +512,6 @@ class ClashVpnService : VpnService() {
                     "Failed to show VPN foreground notification: ${t.message ?: t.javaClass.simpleName}"
                 Log.e(TAG, message, t)
                 setEnabled(false)
-                writeVpnActive(false)
                 cleanup()
                 stopForegroundCompat()
                 sendResult(receiver, false, message)
@@ -596,6 +593,9 @@ class ClashVpnService : VpnService() {
         } catch (t: Throwable) {
             releaseNativeTunFd(detachedNativeFd)
             closeTunDescriptor()
+            // 建 TUN 失败（手机重启/覆盖安装后 establish() 会返回 null）时不能
+            // 留着「开关仍为开」：否则每次冷启动都重复同一条必然失败的路径。
+            setEnabled(false)
             Log.e(TAG, "Failed to start VpnService", t)
             t.message ?: t.javaClass.simpleName
         }
@@ -610,7 +610,6 @@ class ClashVpnService : VpnService() {
             // 先关持久化开关：即使随后进程被杀，sticky 重启也不会再拉起
             setEnabled(false)
             val error = cleanup()
-            writeVpnActive(false)
             val message = error ?: ""
             sendResult(receiver, message.isEmpty(), message)
             stopForegroundCompat()
@@ -674,7 +673,6 @@ class ClashVpnService : VpnService() {
                 disallowedApplications,
                 enabled = false,
             )
-            writeVpnActive(false)
             null
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to disable the proxy", t)
@@ -710,7 +708,6 @@ class ClashVpnService : VpnService() {
                 disallowedApplications,
                 enabled = false,
             )
-            writeVpnActive(false)
             null
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to start mihomo without VPN", t)
@@ -837,13 +834,6 @@ class ClashVpnService : VpnService() {
         prefs.edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
-    private fun writeVpnActive(active: Boolean) {
-        try {
-            VpnStateStore.setVpnActive(this, active)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to persist VPN active state", t)
-        }
-    }
 
     private fun persistState(
         configDir: String,
@@ -859,7 +849,6 @@ class ClashVpnService : VpnService() {
             .putStringSet(KEY_ALLOWED_APPS, allowedApplications.toSet())
             .putStringSet(KEY_DISALLOWED_APPS, disallowedApplications.toSet())
             .apply()
-        writeVpnActive(enabled)
     }
 
     @Synchronized
@@ -950,28 +939,31 @@ class ClashVpnService : VpnService() {
     @Synchronized
     private fun startTrafficMonitor() {
         stopTrafficMonitor()
-        val socketPath = controllerSocketPath
-        if (socketPath.isBlank()) {
-            Log.w(TAG, "Traffic monitor not started: controller socket path is empty")
-            return
-        }
-        lateinit var monitor: TrafficMonitor
-        monitor = TrafficMonitor(socketPath) { up, down ->
-            if (trafficMonitor === monitor) {
+        if (!coreStarted) return
+        // The core reports its own rates once per second; no socket, no second
+        // thread, and the numbers come from the same counters mihomo's
+        // /traffic endpoint streams.
+        lateinit var listener: ClashCore.TrafficListener
+        listener = ClashCore.TrafficListener { up, down ->
+            if (trafficListener === listener) {
                 uploadRate = up
                 downloadRate = down
                 refreshNotification()
             }
         }
-        trafficMonitor = monitor
-        monitor.start()
+        trafficListener = listener
+        ClashCore().setTrafficListener(listener)
     }
 
     @Synchronized
     private fun stopTrafficMonitor() {
-        val monitor = trafficMonitor ?: return
-        trafficMonitor = null
-        monitor.stop()
+        if (trafficListener == null) return
+        trafficListener = null
+        try {
+            ClashCore().clearTrafficListener()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to clear traffic listener", t)
+        }
         uploadRate = 0L
         downloadRate = 0L
         refreshNotification()
@@ -1042,3 +1034,17 @@ internal fun effectiveDisallowedApplications(
     selected: List<String>,
     appPackageName: String,
 ): List<String> = selected.filterNot { it == appPackageName }
+
+/// 把内核上报的每秒字节数格式化成通知里的读数。
+internal fun formatTrafficRate(bytesPerSecond: Long): String {
+    val value = bytesPerSecond.coerceAtLeast(0L)
+    if (value < 1024) return "$value B/s"
+    val units = arrayOf("KB/s", "MB/s", "GB/s", "TB/s")
+    var rate = value.toDouble()
+    var unit = -1
+    while (rate >= 1024 && unit < units.lastIndex) {
+        rate /= 1024
+        unit++
+    }
+    return String.format(java.util.Locale.ROOT, "%.1f %s", rate, units[unit])
+}

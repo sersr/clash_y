@@ -57,10 +57,22 @@ class ClashController with NopLifecycle, AlScopeManager {
   }
 
   late AppLifecycleListener appLifecycleListener;
+
+  /// core 通过控制 socket 推送的状态流；断线重连由 [ClashService.watchStatus]
+  /// 负责，这里只把帧映射到 [isRunning]。轮询 [ClashService.isVpnActive] 仍保留，
+  /// 作为流没接上时的兜底。
+  StreamSubscription<ClashStatus>? _status;
+
   @override
   void nopInit() {
     super.nopInit();
     _initialization = _loadInitialState();
+    _status = ClashService.watchStatus().listen(
+      (status) {
+        if (isRunning != status.vpn) _isRunning.value = status.vpn;
+      },
+      onError: (Object error) => Log.w('status stream: $error'),
+    );
     startLoop();
     _loop();
     appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
@@ -71,6 +83,7 @@ class ClashController with NopLifecycle, AlScopeManager {
     _log?.cancel();
     _traffic?.cancel();
     _timer?.cancel();
+    _status?.cancel();
 
     appLifecycleListener.dispose();
     super.nopDispose();
@@ -164,7 +177,16 @@ class ClashController with NopLifecycle, AlScopeManager {
     if (platform == TargetPlatform.android) {
       // The intent only asks the :vpn process to start; its control socket
       // appears once the core is up, so do not announce the profile before.
-      await ClashService.waitForService();
+      // A slow core is not a failure: the status stream and the poll both keep
+      // following it, so only skip this profile push instead of failing the
+      // whole start-up. Upgrading to a full VPN start here would open a tunnel
+      // the user never asked for, so that is not an option either.
+      if (!await ClashService.waitForService(
+        timeout: const Duration(seconds: 6),
+      )) {
+        Log.w('the Clash core has not answered yet; profile push skipped');
+        return;
+      }
     }
   }
 

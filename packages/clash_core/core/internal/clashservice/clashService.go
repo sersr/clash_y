@@ -1358,6 +1358,7 @@ const (
 	ClashPath        = "/clash"
 	StatusPath       = "/clash/status"
 	VPNStatusPath    = "/clash/vpn/status"
+	EventsPath       = "/clash/events"
 	CorePath         = "/clash/core"
 	CoreStatusPath   = "/clash/core/status"
 	VPNStartPath     = "/clash/vpn/start"
@@ -1368,6 +1369,8 @@ const (
 	SchedulePath     = "/clash/schedule"
 	StopPath         = "/clash/stop"
 	CoreStopPath     = "/clash/core/stop"
+	eventsHeartbeat  = 30 * time.Second
+	eventsPoll       = time.Second
 	maxRequestBody   = 8 << 20
 	maxProfileBody   = 1 << 20
 	apiErrorCode     = 1001
@@ -1573,6 +1576,84 @@ func readBody(r *http.Request) (any, *Response) {
 
 // ServeHTTP runs one request through the shared envelope, panic guard and
 // logging. Every host uses this; only the Host differs.
+// statusSnapshot is one line of the [EventsPath] stream.
+type statusSnapshot struct {
+	Core bool `json:"core"`
+	VPN  bool `json:"vpn"`
+}
+
+// ServeEvents streams the host state as newline-delimited JSON: one snapshot
+// when the stream opens, one whenever the tunnel flips, and a heartbeat every
+// [eventsHeartbeat] so a quiet connection is not dropped.
+//
+// The app subscribes to this instead of polling [VPNStatusPath], so the home
+// screen follows the core as soon as the tun opens or closes rather than on the
+// next timer tick. Polling stays available for one-shot checks and as the
+// fallback when the stream breaks.
+func ServeEvents(
+	w http.ResponseWriter,
+	r *http.Request,
+	h Host,
+	logf func(format string, args ...any),
+) {
+	if r.Method != http.MethodGet {
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
+		return
+	}
+
+	write := func(core, vpn bool) bool {
+		line, err := json.Marshal(statusSnapshot{Core: core, VPN: vpn})
+		if err != nil {
+			return false
+		}
+		if _, err = w.Write(append(line, '\n')); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+
+	core, vpn := h.Status()
+	if !write(core, vpn) {
+		return
+	}
+	logf("GET %s -> 200 (stream opened)", r.URL.Path)
+
+	changes := time.NewTicker(eventsPoll)
+	defer changes.Stop()
+	heartbeat := time.NewTicker(eventsHeartbeat)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-changes.C:
+			nextCore, nextVPN := h.Status()
+			if nextCore == core && nextVPN == vpn {
+				continue
+			}
+			core, vpn = nextCore, nextVPN
+			if !write(core, vpn) {
+				return
+			}
+		case <-heartbeat.C:
+			if !write(core, vpn) {
+				return
+			}
+		}
+	}
+}
+
 func ServeHTTP(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -1901,7 +1982,11 @@ type Server struct {
 // ServeTunnel exposes `<configDir>/cs.sock` with the profile routes. apply
 // loads the refreshed config into the running core; it must not hold a lock the
 // caller takes later.
-func ServeTunnel(configDir string, apply func(configDir string) error) (*Server, error) {
+// ServeTunnel serves the profile/status API on `<configDir>/cs.sock` for a
+// mobile tunnel process. vpnActive reports whether the platform tunnel is up
+// right now; it may be nil, in which case the VPN status falls back to "not
+// active" rather than the previous constant true.
+func ServeTunnel(configDir string, apply func(configDir string) error, vpnActive func() bool) (*Server, error) {
 	if configDir == "" {
 		return nil, errors.New("config dir is empty")
 	}
@@ -1914,12 +1999,17 @@ func ServeTunnel(configDir string, apply func(configDir string) error) (*Server,
 	host := &tunnelHost{
 		dir:   configDir,
 		apply: apply,
+		vpnActive: vpnActive,
 		profiles: ProfileHooks{
 			Dir:   func(*http.Request) string { return configDir },
 			Apply: apply,
 		},
 	}
 	handle := func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == EventsPath {
+			ServeEvents(w, r, host, logf)
+			return
+		}
 		ServeHTTP(w, r, Route(host, logf), logf)
 	}
 
@@ -1977,6 +2067,11 @@ type tunnelHost struct {
 	dir      string
 	apply    func(configDir string) error
 	profiles ProfileHooks
+
+	// vpnActive reports whether the platform tunnel is actually up. The socket
+	// outlives the tunnel when the proxy is turned off but the core keeps
+	// running, so "the socket answers" alone cannot answer this.
+	vpnActive func() bool
 }
 
 func (h *tunnelHost) Version() string { return "" }
@@ -2003,9 +2098,13 @@ func (h *tunnelHost) Env() map[string]string {
 
 func (h *tunnelHost) Memory() any { return nil }
 
-// Status: a tunnel process only serves this API while its core runs and its
-// tunnel is up, so both answers are true by definition.
-func (h *tunnelHost) Status() (bool, bool) { return true, true }
+// Status: this API only answers while the tunnel process is alive, so the core
+// is running by definition. The VPN side is asked from the platform: turning
+// the proxy off keeps the socket (and the core) alive while the TUN is gone.
+func (h *tunnelHost) Status() (bool, bool) {
+	vpn := h.vpnActive != nil && h.vpnActive()
+	return true, vpn
+}
 
 func (h *tunnelHost) CoreStarted() bool { return true }
 

@@ -13,6 +13,9 @@ jstring clash_jni_new_string(JNIEnv *env, const char *value);
 void clash_jni_set_protector(JNIEnv *env, jobject protector);
 void clash_jni_clear_protector(JNIEnv *env);
 int clash_jni_protect(int fd);
+void clash_jni_set_traffic_listener(JNIEnv *env, jobject listener);
+void clash_jni_clear_traffic_listener(JNIEnv *env);
+void clash_jni_traffic(long long up, long long down);
 void clash_jni_log(int priority, const char *message);
 */
 import "C"
@@ -169,4 +172,18 @@ func Java_io_aote_vpnService_ClashCore_stop(env *C.JNIEnv, thiz C.jobject) C.jst
 func Java_io_aote_vpnService_ClashCore_stopTun(env *C.JNIEnv, thiz C.jobject) C.jstring {
 	// protector 不清：内核还在跑（关闭代理后仍要能出网拉订阅、健康检查）。
 	return jniStringResult(env, stopTun())
+}
+
+//export Java_io_aote_vpnService_ClashCore_setTrafficListener
+func Java_io_aote_vpnService_ClashCore_setTrafficListener(env *C.JNIEnv, thiz C.jobject, listener C.jobject) {
+	C.clash_jni_set_traffic_listener(env, listener)
+	setTrafficSink(func(up, down int64) {
+		C.clash_jni_traffic(C.longlong(up), C.longlong(down))
+	})
+}
+
+//export Java_io_aote_vpnService_ClashCore_clearTrafficListener
+func Java_io_aote_vpnService_ClashCore_clearTrafficListener(env *C.JNIEnv, thiz C.jobject) {
+	setTrafficSink(nil)
+	C.clash_jni_clear_traffic_listener(env)
 }

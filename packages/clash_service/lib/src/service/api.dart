@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -12,12 +13,13 @@ abstract final class _Apis {
   static const clashCoreStatus = 'clash/core/status';
   static const clashStop = 'clash/stop';
   static const clashCoreStop = 'clash/core/stop';
+  static const clashStatus = 'clash/status';
   static const clashVpnStart = 'clash/vpn/start';
   static const clashVpnStop = 'clash/vpn/stop';
   static const clashVpnStatus = 'clash/vpn/status';
+  static const clashEvents = 'clash/events';
   static const clashReload = 'clash/reload';
   static const clashProfile = 'clash/profile';
-  static const clashStatus = 'clash/status';
 }
 
 abstract final class ClashServiceApi {
@@ -127,16 +129,83 @@ abstract final class ClashServiceApi {
     }
   }
 
+  /// 内核是否在跑：一次 HTTP 查询，走 `GET /clash/status`。
+  ///
+  /// 这是 [watchStatus] 不可用时的一次性兜底；实时跟随用状态流。
   static Future<bool> isClashRunning() async {
-    final res = await _dio.get(_Apis.clashStatus);
-    final response = ApiResp.transform(res.data);
-    return response.success && response.data == true;
+    try {
+      final res = await _RetryInterceptor._implDio.get(_Apis.clashStatus);
+      final response = ApiResp.transform(res.data);
+      return response.success && response.data == true;
+    } catch (_) {
+      return false;
+    }
   }
 
+  /// 订阅 core 的状态流：`GET /clash/events`，每行一个 JSON 快照。
+  ///
+  /// core 在连接建立时推一次、TUN 开合时立刻推一次、之后每 30 秒心跳一次。
+  /// 断线后按 1/2/4/8 秒退避重连，调用方只需消费事件。
+  static Stream<ClashStatus> watchStatus() async* {
+    var backoff = const Duration(seconds: 1);
+    while (true) {
+      var buffer = '';
+      try {
+        final res = await _RetryInterceptor._implDio.get<ResponseBody>(
+          _Apis.clashEvents,
+          options: Options(responseType: ResponseType.stream),
+        );
+        final body = res.data;
+        if (body == null) {
+          throw StateError('the status stream returned no body');
+        }
+        backoff = const Duration(seconds: 1);
+        await for (final chunk in body.stream) {
+          buffer += utf8.decode(chunk, allowMalformed: true);
+          var end = buffer.indexOf('\n');
+          while (end >= 0) {
+            final line = buffer.substring(0, end).trim();
+            buffer = buffer.substring(end + 1);
+            end = buffer.indexOf('\n');
+            if (line.isEmpty) continue;
+            final status = _parseStatus(line);
+            if (status != null) yield status;
+          }
+        }
+      } catch (_) {
+        // core 没起、被重启或连接被断开：退避后重连，状态由下一次快照补齐。
+      }
+      await Future<void>.delayed(backoff);
+      if (backoff < const Duration(seconds: 8)) {
+        backoff *= 2;
+      }
+    }
+  }
+
+  static ClashStatus? _parseStatus(String line) {
+    try {
+      if (jsonDecode(line) case final Map<Object?, Object?> json) {
+        return ClashStatus(
+          core: json['core'] == true,
+          vpn: json['vpn'] == true,
+        );
+      }
+    } catch (_) {
+      // 心跳或分片边界上的残行忽略即可。
+    }
+    return null;
+  }
+
+  /// 代理是否在跑。core 依据真实 TUN 回答，进程被杀或手机重启后自然是
+  /// false；探测用不带重试的 client，core 没起时不能卡 3 × 2 秒。
   static Future<bool> isVpnActive() async {
-    final res = await _dio.get(_Apis.clashVpnStatus);
-    final response = ApiResp.transform(res.data);
-    return response.success && response.data == true;
+    try {
+      final res = await _RetryInterceptor._implDio.get(_Apis.clashVpnStatus);
+      final response = ApiResp.transform(res.data);
+      return response.success && response.data == true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -195,4 +264,18 @@ class _RetryInterceptor extends Interceptor {
     // dart_ipc 的 Windows 命名管道错误实现 IOException（例如管道尚未创建）。
     return cause is IOException;
   }
+}
+
+/// core 推送的一帧状态。
+///
+/// [core] 是内核是否在应答，[vpn] 是 TUN 是否还开着，与
+/// `/clash/vpn/status` 同源。
+class ClashStatus {
+  const ClashStatus({required this.core, required this.vpn});
+
+  final bool core;
+  final bool vpn;
+
+  @override
+  String toString() => 'ClashStatus(core: $core, vpn: $vpn)';
 }

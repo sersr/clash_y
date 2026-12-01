@@ -108,4 +108,79 @@ int clash_jni_protect(int fd) {
     return accepted == JNI_TRUE ? 1 : 0;
 }
 
+// ── traffic listener ────────────────────────────────────────────────────────
+// The core reports its own upload/download rates once per second; the platform
+// only formats and displays them, so no socket is involved on the client side.
+
+static jobject clash_jni_traffic_listener = NULL;
+static jmethodID clash_jni_traffic_method = NULL;
+
+void clash_jni_set_traffic_listener(JNIEnv *env, jobject listener) {
+    if (env == NULL) {
+        return;
+    }
+    if (clash_jni_traffic_listener != NULL) {
+        (*env)->DeleteGlobalRef(env, clash_jni_traffic_listener);
+        clash_jni_traffic_listener = NULL;
+    }
+    clash_jni_traffic_method = NULL;
+    if (listener == NULL) {
+        return;
+    }
+    if (clash_jni_vm == NULL && (*env)->GetJavaVM(env, &clash_jni_vm) != JNI_OK) {
+        return;
+    }
+    clash_jni_traffic_listener = (*env)->NewGlobalRef(env, listener);
+    if (clash_jni_traffic_listener == NULL) {
+        return;
+    }
+    jclass clazz = (*env)->GetObjectClass(env, listener);
+    if (clazz == NULL) {
+        return;
+    }
+    clash_jni_traffic_method = (*env)->GetMethodID(env, clazz, "onTraffic", "(JJ)V");
+    (*env)->DeleteLocalRef(env, clazz);
+}
+
+void clash_jni_clear_traffic_listener(JNIEnv *env) {
+    if (env != NULL && clash_jni_traffic_listener != NULL) {
+        (*env)->DeleteGlobalRef(env, clash_jni_traffic_listener);
+    }
+    clash_jni_traffic_listener = NULL;
+    clash_jni_traffic_method = NULL;
+}
+
+void clash_jni_traffic(long long up, long long down) {
+    if (clash_jni_vm == NULL || clash_jni_traffic_listener == NULL || clash_jni_traffic_method == NULL) {
+        return;
+    }
+
+    JNIEnv *env = NULL;
+    int attached = 0;
+    jint result = (*clash_jni_vm)->GetEnv(clash_jni_vm, (void **)&env, JNI_VERSION_1_6);
+    if (result == JNI_EDETACHED) {
+        if ((*clash_jni_vm)->AttachCurrentThread(clash_jni_vm, (JNIEnv **)&env, NULL) != JNI_OK) {
+            return;
+        }
+        attached = 1;
+    } else if (result != JNI_OK || env == NULL) {
+        return;
+    }
+
+    (*env)->CallVoidMethod(
+        env,
+        clash_jni_traffic_listener,
+        clash_jni_traffic_method,
+        (jlong)up,
+        (jlong)down
+    );
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+
+    if (attached) {
+        (*clash_jni_vm)->DetachCurrentThread(clash_jni_vm);
+    }
+}
+
 #endif
