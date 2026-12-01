@@ -47,7 +47,7 @@ import (
 const (
 	// serviceVersion must stay below the app's own version so
 	// `ClashService.updateDesktopServiceIfOutdated` reinstalls stale daemons.
-	serviceVersion = "0.0.1"
+	serviceVersion = "0.0.2"
 
 	serviceSocketUnixPath = "/tmp/clashy/clash_service.sock"
 	servicePipePath       = `\\.\pipe\clashy\clash_service.pipe`
@@ -240,6 +240,14 @@ func serve(ctx context.Context, ready chan<- struct{}) error {
 }
 
 func handleHTTP(w http.ResponseWriter, r *http.Request) {
+	// Same split as the tunnel process: the status stream is one long
+	// connection, so it cannot go through the `{code,msg,data}` envelope.
+	// Without this the app's watchStatus() gets a 404 from the daemon and falls
+	// back to polling, which is why the button lagged behind the tunnel.
+	if r.URL.Path == EventsPath {
+		ServeEvents(w, r, desktopHost{}, logf)
+		return
+	}
 	ServeHTTP(w, r, Route(desktopHost{}, logf), logf)
 }
 
@@ -1997,8 +2005,8 @@ func ServeTunnel(configDir string, apply func(configDir string) error, vpnActive
 	s.scheduler.Start()
 
 	host := &tunnelHost{
-		dir:   configDir,
-		apply: apply,
+		dir:       configDir,
+		apply:     apply,
 		vpnActive: vpnActive,
 		profiles: ProfileHooks{
 			Dir:   func(*http.Request) string { return configDir },
