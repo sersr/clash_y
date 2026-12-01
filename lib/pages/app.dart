@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
 import 'package:flutter/foundation.dart';
@@ -39,8 +41,12 @@ class _ClashAppState extends State<ClashApp> {
       actions: {
         QuitIntent: CallbackAction<QuitIntent>(
           onInvoke: (intent) {
-            // 交给原生侧退出，先播关闭动画再终止。
-            const MethodChannel('clashy/app').invokeMethod('quit');
+            if (defaultTargetPlatform == .macOS) {
+              // macOS 交给原生侧退出，先播关闭动画再终止。
+              const MethodChannel('clashy/app').invokeMethod('quit');
+            } else {
+              WidgetsBinding.instance.exitApplication(AppExitType.required);
+            }
             return null;
           },
         ),
