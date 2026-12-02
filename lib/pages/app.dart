@@ -41,12 +41,7 @@ class _ClashAppState extends State<ClashApp> {
       actions: {
         QuitIntent: CallbackAction<QuitIntent>(
           onInvoke: (intent) {
-            if (defaultTargetPlatform == .macOS) {
-              // macOS 交给原生侧退出，先播关闭动画再终止。
-              const MethodChannel('clashy/app').invokeMethod('quit');
-            } else {
-              WidgetsBinding.instance.exitApplication(AppExitType.required);
-            }
+            WidgetsBinding.instance.exitApplication(AppExitType.cancelable);
             return null;
           },
         ),

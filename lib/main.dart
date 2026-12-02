@@ -57,35 +57,34 @@ void runDesktop() {
     }
   }
 
-  if (!kDebugMode) {
-    late int id;
-    void onEvent(mw.WindowEvent event) {
-      final w = window;
-      if (w == null) return;
-      if (event.windowId == w.id) {
-        switch (event) {
-          case mw.WindowClosedEvent():
-            mw.WindowManager.instance.removeListener(id);
-            AppWindow.listenerId = null;
-            break;
-          case mw.WindowMovedEvent():
-          case mw.WindowResizedEvent():
-            final size = w.contentSize;
-            final position = w.position;
-            WindowHive.windowRect.value = .new(
-              dx: position.x,
-              dy: position.y,
-              width: size.width,
-              height: size.height,
-            );
-          case _:
-        }
+  late int id;
+  void onEvent(mw.WindowEvent event) {
+    final w = window;
+    if (w == null) return;
+    if (event.windowId == w.id) {
+      switch (event) {
+        case mw.WindowClosedEvent():
+          mw.WindowManager.instance.removeListener(id);
+          AppWindow.listenerId = null;
+          break;
+        case mw.WindowMovedEvent():
+        case mw.WindowResizedEvent():
+          final size = w.contentSize;
+          final position = w.position;
+          WindowHive.windowRect.value = .new(
+            dx: position.x,
+            dy: position.y,
+            width: size.width,
+            height: size.height,
+          );
+        case _:
       }
     }
-
-    id = mw.WindowManager.instance.addListener(onEvent);
-    AppWindow.listenerId = id;
   }
+
+  id = mw.WindowManager.instance.addListener(onEvent);
+
+  AppWindow.listenerId = id;
 
   return runWidget(
     WindowManager(
@@ -105,6 +104,6 @@ class AppControllerDelegate extends WindowControllerDelegate {
   @override
   void onWindowDestroyed() {
     super.onWindowDestroyed();
-    WidgetsBinding.instance.exitApplication(AppExitType.required);
+    WidgetsBinding.instance.exitApplication(AppExitType.cancelable);
   }
 }
