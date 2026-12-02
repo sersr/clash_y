@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:server/server.dart' show clashSocket;
-import 'package:server/tray_asset.dart';
+
+import 'config.dart';
 
 /// macOS 服务安装/控制。
 ///

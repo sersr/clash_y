@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:server/tray_asset.dart';
+
+import 'config.dart';
 
 /// systemd unit 文件路径。
 const systemdUnitPath = '/etc/systemd/system/clashy-service.service';

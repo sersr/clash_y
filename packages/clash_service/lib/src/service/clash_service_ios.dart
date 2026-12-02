@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:server/server.dart' show ClashProfile;
+
+import 'clash_profile.dart';
 
 abstract final class IOSVpnService {
   static const _channel = MethodChannel('clash_service/ios');

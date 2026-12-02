@@ -1,12 +1,12 @@
 import 'dart:io' as io;
 
+import 'package:clash_service/src/service/config.dart';
 import 'package:code_assets/code_assets.dart';
 import 'package:data_assets/data_assets.dart';
 import 'package:file/file.dart';
 import 'package:file/local.dart';
 import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as p;
-import 'package:server/tray_asset.dart';
 
 const _fs = LocalFileSystem();
 

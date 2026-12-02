@@ -3,17 +3,20 @@ import 'dart:io';
 import 'package:clash_service_android/clash_service_android.dart' as android;
 import 'package:file/local.dart' as f;
 import 'package:nop/nop.dart';
-import 'package:server/clash_service_windows.dart' as win;
 import 'package:path/path.dart' as p;
-import 'package:server/server.dart' show ApiResp, ClashProfile, version;
 
 import 'src/service/api.dart';
+import 'src/service/clash_profile.dart';
 import 'src/service/clash_service_ios.dart';
 import 'src/service/clash_service_linux.dart';
 import 'src/service/clash_service_macos_cmd.dart';
+import 'src/service/clash_service_windows.dart' as win;
+import 'src/service/config.dart';
+import 'src/service/response.dart';
 
-export 'package:server/server.dart';
 export 'src/service/api.dart' show ClashStatus;
+export 'src/service/clash_profile.dart';
+export 'src/service/response.dart';
 
 const fs = f.LocalFileSystem();
 

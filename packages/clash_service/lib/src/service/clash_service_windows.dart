@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
-import 'tray_asset.dart';
+import 'config.dart';
 
 const windowService = 'clashy_service';
 

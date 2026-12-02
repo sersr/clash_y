@@ -18,34 +18,11 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> with WidgetsBindingObserver {
+class _HomeState extends State<Home> {
   late ClashController clashMainNotifier = getType();
   late ClashConnectionController clashConnectionsNotifier = getType();
 
   final index = 0.val;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 后台暂停 1s 连接轮询，回前台恢复。
-    if (state == AppLifecycleState.paused) {
-      clashConnectionsNotifier.toggle(false);
-      clashMainNotifier.stopListen();
-    } else if (state == AppLifecycleState.resumed) {
-      clashConnectionsNotifier.toggle(index.value == 2);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +79,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
           onTap: (index) {
             this.index.value = index;
-            clashConnectionsNotifier.toggle(index == 2);
           },
         ),
       );

@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:nop/nop.dart';
-import 'package:server/server.dart' show ApiResp, ClashProfile, clashSocket;
 
 import '../api/dio/unix_socket_dio.dart';
+import 'clash_profile.dart';
+import 'config.dart';
+import 'response.dart';
 
 abstract final class _Apis {
   static const serviceVersion = 'version';

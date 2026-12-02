@@ -67,12 +67,9 @@ class ClashController with NopLifecycle, AlScopeManager {
   void nopInit() {
     super.nopInit();
     _initialization = _loadInitialState();
-    _status = ClashService.watchStatus().listen(
-      (status) {
-        if (isRunning != status.vpn) _isRunning.value = status.vpn;
-      },
-      onError: (Object error) => Log.w('status stream: $error'),
-    );
+    _status = ClashService.watchStatus().listen((status) {
+      if (isRunning != status.vpn) _isRunning.value = status.vpn;
+    }, onError: (Object error) => Log.w('status stream: $error'));
     startLoop();
     _loop();
     appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
@@ -93,6 +90,7 @@ class ClashController with NopLifecycle, AlScopeManager {
   void _onHide() {
     _timer?.cancel();
     _shown.value = false;
+    stopListen();
   }
 
   void _onResume() {
