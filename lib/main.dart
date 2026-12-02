@@ -45,7 +45,7 @@ void runDesktop() {
   )..setConstraints(constraints);
   final window = controller.nativeWindow;
   if (window != null) {
-    if (rect == .zero || kDebugMode) {
+    if (rect == .zero) {
       if (PlatformDispatcher.instance.displays case Iterable(
         firstOrNull: var first?,
       )) {
