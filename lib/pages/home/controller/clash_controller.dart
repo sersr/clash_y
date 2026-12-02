@@ -48,7 +48,7 @@ class ClashController with NopLifecycle, AlScopeManager {
   String getName(String proxyName) {
     if (data case var data?) {
       for (var item in data.proxies) {
-        if (item.name == proxyName) {
+        if (item.name == proxyName && item.now != null) {
           return '$proxyName: ${item.now}';
         }
       }
@@ -355,11 +355,11 @@ class ClashController with NopLifecycle, AlScopeManager {
     _mainChangedNotifier.removeWhere((e, _) => list.contains(e));
   }
 
-  Future<void> selectProxy(String? selector, String? proxy) async {
-    if (selector == null || proxy == null) return;
+  Future<void> selectProxy(String selector, String proxy) async {
     await _initialization;
     return EventQueue.runOne([selector, proxy], () async {
       await clashEvent.clashApi.selectProxy(selector, proxy);
+      _loop();
     });
   }
 

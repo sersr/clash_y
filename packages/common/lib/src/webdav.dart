@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
-import 'package:common/src/fs.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:simple_secure_storage/simple_secure_storage.dart';
@@ -116,7 +115,10 @@ class WebDavBackupService {
 
     final decoded = await _decodeSnapshot(archiveFile);
     try {
-      await _restoreSnapshot(decoded.archive);
+      await _restoreSnapshot(
+        decoded.archive,
+        modifiedAt: decoded.modifiedAt,
+      );
     } finally {
       await decoded.input.close();
     }
@@ -145,21 +147,29 @@ class WebDavBackupService {
       final decodedRemote = await _decodeSnapshot(remoteArchive);
       try {
         if (!localSnapshot.hasLocalData) {
-          await _restoreSnapshot(decodedRemote.archive);
+          await _restoreSnapshot(
+            decodedRemote.archive,
+            modifiedAt: decodedRemote.modifiedAt,
+          );
           return const WebDavSyncResult(
             message: 'Restored remote backup on first sync.',
             restored: true,
           );
         }
 
-        if (localSnapshot.sha256 == decodedRemote.sha256) {
+        // 内容一样就什么都不做。字节哈希带时间戳，跨设备永远不相等。
+        if (localSnapshot.sha256 == decodedRemote.sha256 ||
+            localSnapshot.contentSha256 == decodedRemote.contentSha256) {
           return const WebDavSyncResult(
             message: 'Backups are already in sync.',
           );
         }
 
         if (decodedRemote.modifiedAt.isAfter(localSnapshot.modifiedAt)) {
-          await _restoreSnapshot(decodedRemote.archive);
+          await _restoreSnapshot(
+            decodedRemote.archive,
+            modifiedAt: decodedRemote.modifiedAt,
+          );
           return const WebDavSyncResult(
             message: 'Restored newer remote backup.',
             restored: true,
@@ -255,6 +265,58 @@ class WebDavBackupService {
     return '$base/$_remoteArchiveName';
   }
 
+  /// 进备份的 Profile 字段。
+  static const _profileBackupKeys = [
+    'id',
+    'name',
+    'updateInterval',
+    'url',
+    'scriptId',
+  ];
+
+  /// 备份里只留订阅本身，配额、更新时间这些每台机器都会自己写。
+  static String _slimProfiles(String data) {
+    final decoded = jsonDecode(data);
+    if (decoded is! Map) return data;
+
+    return jsonEncode({
+      for (final entry in decoded.entries)
+        if (entry.value is Map)
+          entry.key as String: {
+            for (final key in _profileBackupKeys)
+              key: (entry.value as Map)[key],
+          }
+        else
+          entry.key as String: entry.value,
+    });
+  }
+
+  /// 备份里的字段照用，没备份的字段保留本地值。
+  static String _mergeProfiles(String? localData, String backupData) {
+    final backup = jsonDecode(backupData);
+    if (backup is! Map) return backupData;
+
+    final local = localData == null ? null : jsonDecode(localData);
+    if (local is! Map) return backupData;
+
+    final result = <String, dynamic>{};
+    for (final entry in backup.entries) {
+      final id = entry.key as String;
+      final remoteProfile = entry.value;
+      final localProfile = local[id];
+      if (remoteProfile is! Map || localProfile is! Map) {
+        result[id] = remoteProfile;
+        continue;
+      }
+      result[id] = {
+        for (final key in _profileBackupKeys) key: remoteProfile[key],
+        for (final entry in localProfile.entries)
+          if (!_profileBackupKeys.contains(entry.key)) entry.key: entry.value,
+      };
+    }
+    return jsonEncode(result);
+  }
+
   Future<_LocalSnapshot> _writeSnapshot(File outputFile) async {
     await outputFile.parent.create(recursive: true);
     await Future.wait(_backupHives.map((hive) => hive.box.flush()));
@@ -264,7 +326,12 @@ class WebDavBackupService {
     for (final hive in _backupHives) {
       final values = SplayTreeMap<String, dynamic>();
       for (final key in hive.box.keys) {
-        values[key.toString()] = hive.box.get(key);
+        final keyName = key.toString();
+        final value = hive.box.get(key);
+        values[keyName] =
+            hive == Hives.config && keyName == BaseConfig.profiles.name && value is String
+            ? _slimProfiles(value)
+            : value;
       }
       if (values.isNotEmpty) hasLocalData = true;
       hiveData[hive.name] = values;
@@ -272,17 +339,6 @@ class WebDavBackupService {
 
     final archive = Archive();
     var latestModified = DateTime.fromMillisecondsSinceEpoch(0);
-    final configFile = configYaml;
-    if (await configFile.exists()) {
-      final stat = await configFile.stat();
-      latestModified = stat.modified;
-      archive.addFile(
-        ArchiveFile.stream(
-          'clash-settings/config.yaml',
-          InputFileStream(configFile.path),
-        )..lastModTime = stat.modified.millisecondsSinceEpoch ~/ 1000,
-      );
-    }
 
     final hiveDirectory = Directory(p.join(G.appSubPath, 'hives'));
     for (final hive in _backupHives) {
@@ -294,17 +350,20 @@ class WebDavBackupService {
       }
     }
 
-    final hiveSnapshot = ArchiveFile.string(
-      _hiveSnapshotName,
-      jsonEncode(hiveData),
-    )..lastModTime = latestModified.millisecondsSinceEpoch ~/ 1000;
+    final hiveJson = jsonEncode(hiveData);
+    final hiveSnapshot = ArchiveFile.string(_hiveSnapshotName, hiveJson)
+      ..lastModTime = latestModified.millisecondsSinceEpoch ~/ 1000;
     archive.addFile(hiveSnapshot);
+
+    // 不含时间戳的内容摘要，用来判断两台设备的内容是否相同。
+    final contentDigest = sha256.convert(utf8.encode(hiveJson)).toString();
     archive.addFile(
       ArchiveFile.string(
         _manifestName,
         jsonEncode({
           'formatVersion': 1,
           'modifiedAt': latestModified.millisecondsSinceEpoch,
+          'content': contentDigest,
         }),
       )..lastModTime = latestModified.millisecondsSinceEpoch ~/ 1000,
     );
@@ -318,7 +377,12 @@ class WebDavBackupService {
     }
 
     final digest = await sha256.bind(outputFile.openRead()).first;
-    return _LocalSnapshot(latestModified, digest.toString(), hasLocalData);
+    return _LocalSnapshot(
+      latestModified,
+      digest.toString(),
+      contentDigest,
+      hasLocalData,
+    );
   }
 
   Future<_DecodedSnapshot> _decodeSnapshot(File file) async {
@@ -329,26 +393,17 @@ class WebDavBackupService {
         verify: true,
         throwOnError: true,
       );
+      // 备份包里只有 hive 下这两个文件，旧版本备份里的其它条目直接忽略。
       final names = <String>{};
-      final fileNames = <String>{};
       for (final entry in archive.files) {
+        if (entry.name != _manifestName && entry.name != _hiveSnapshotName) {
+          continue;
+        }
         if (entry.isSymbolicLink || entry.isHardLink) {
           throw const FormatException('Backup contains a link entry.');
         }
-        final path = _validateArchivePath(entry.name);
-        if (!names.add(path)) {
+        if (!names.add(entry.name)) {
           throw const FormatException('Backup contains duplicate entries.');
-        }
-        if (!entry.isDirectory) fileNames.add(path);
-      }
-      for (final path in names) {
-        final segments = path.split('/');
-        for (var index = 1; index < segments.length; index++) {
-          if (fileNames.contains(segments.take(index).join('/'))) {
-            throw const FormatException(
-              'Backup contains a file used as a directory.',
-            );
-          }
         }
       }
 
@@ -375,39 +430,21 @@ class WebDavBackupService {
       final modifiedAt = DateTime.fromMillisecondsSinceEpoch(
         manifestData['modifiedAt'] as int,
       );
-      return _DecodedSnapshot(input, archive, modifiedAt, digest);
+      final content = manifestData['content'];
+      return _DecodedSnapshot(
+        input,
+        archive,
+        modifiedAt,
+        digest,
+        content is String ? content : null,
+      );
     } catch (_) {
       input.closeSync();
       rethrow;
     }
   }
 
-  String _validateArchivePath(String value) {
-    if (value.isEmpty || value.contains(r'\') || value.startsWith('/')) {
-      throw const FormatException('Backup contains an invalid path.');
-    }
-    final clean = value.endsWith('/')
-        ? value.substring(0, value.length - 1)
-        : value;
-    final segments = clean.split('/');
-    if (segments.length < 2 ||
-        !const {'app', 'hive', 'clash-settings'}.contains(segments.first) ||
-        segments.any(
-          (segment) =>
-              segment.isEmpty ||
-              segment == '.' ||
-              segment == '..' ||
-              segment.contains(':'),
-        ) ||
-        (segments.first == 'app' && segments[1] == 'caches') ||
-        (segments.first == 'clash-settings' &&
-            (segments.length != 2 || segments[1] != 'config.yaml'))) {
-      throw const FormatException('Backup contains an invalid path.');
-    }
-    return clean;
-  }
-
-  Future<void> _restoreSnapshot(Archive archive) async {
+  Future<void> _restoreSnapshot(Archive archive, {DateTime? modifiedAt}) async {
     final hiveSnapshot = archive.find(_hiveSnapshotName)!;
     final hiveData = Map<String, dynamic>.from(
       jsonDecode(utf8.decode(hiveSnapshot.content)) as Map,
@@ -429,41 +466,14 @@ class WebDavBackupService {
       restoredBoxes[hive.name] = boxData;
     }
 
-    for (final entry in archive.files) {
-      if (entry.name == _manifestName || entry.name == _hiveSnapshotName) {
-        continue;
-      }
-      final segments = _validateArchivePath(entry.name).split('/');
-      if (!_isConfigYaml(segments)) continue;
-      final root = _archiveRoot(segments);
-      await _ensureNoSymlinkAncestors(root, segments.skip(1));
-    }
-
-    for (final entry in archive.files) {
-      if (entry.name == _manifestName || entry.name == _hiveSnapshotName) {
-        continue;
-      }
-      final clean = _validateArchivePath(entry.name);
-      final segments = clean.split('/');
-      if (!_isConfigYaml(segments)) continue;
-      final root = _archiveRoot(segments);
-      final target = p.normalize(p.joinAll([root, ...segments.skip(1)]));
-      if (!p.isWithin(p.normalize(p.absolute(root)), p.absolute(target))) {
-        throw const FormatException('Backup path escapes its destination.');
-      }
-      if (entry.isDirectory) {
-        await Directory(target).create(recursive: true);
-      } else {
-        final outputFile = File(target);
-        await outputFile.parent.create(recursive: true);
-        final output = OutputFileStream(target);
-        try {
-          entry.writeContent(output);
-        } finally {
-          await output.close();
-        }
-        await outputFile.setLastModified(entry.lastModDateTime);
-      }
+    final configBox = restoredBoxes[Hives.config.name]!;
+    final backupProfiles = configBox[BaseConfig.profiles.name];
+    if (backupProfiles is String) {
+      final localProfiles = Hives.config.box.get(BaseConfig.profiles.name);
+      configBox[BaseConfig.profiles.name] = _mergeProfiles(
+        localProfiles is String ? localProfiles : null,
+        backupProfiles,
+      );
     }
 
     for (final hive in _backupHives) {
@@ -474,48 +484,37 @@ class WebDavBackupService {
     for (final item in Hives.items) {
       item.target.refresh(item.key, item.transform);
     }
+
+    // 把修改时间对齐成备份里的时间，否则恢复完本机就永远算"更新"，
+    // 每台设备都会把自己的备份再传一遍。
+    if (modifiedAt != null) await _touchModifiedAt(modifiedAt);
   }
 
-  bool _isConfigYaml(List<String> segments) =>
-      segments.length == 2 &&
-      segments[0] == 'clash-settings' &&
-      segments[1] == 'config.yaml';
+  Future<void> _touchModifiedAt(DateTime modifiedAt) async {
+    await Future.wait(_backupHives.map((hive) => hive.box.flush()));
 
-  String _archiveRoot(List<String> segments) =>
-      segments.first == 'clash-settings'
-      ? p.join(G.appSubPath, 'clash_config')
-      : segments.first == 'app'
-      ? G.appPath
-      : G.appSubPath;
+    final hiveDirectory = Directory(p.join(G.appSubPath, 'hives'));
+    for (final hive in _backupHives) {
+      final file = File(p.join(hiveDirectory.path, '${hive.name}.hive'));
+      if (await file.exists()) await file.setLastModified(modifiedAt);
+    }
 
-  Future<void> _ensureNoSymlinkAncestors(
-    String root,
-    Iterable<String> segments,
-  ) async {
-    var current = p.normalize(p.absolute(root));
-    if (await FileSystemEntity.type(current, followLinks: false) ==
-        FileSystemEntityType.link) {
-      throw const FormatException(
-        'Backup destination contains a symbolic link.',
-      );
-    }
-    for (final segment in segments) {
-      current = p.join(current, segment);
-      if (await FileSystemEntity.type(current, followLinks: false) ==
-          FileSystemEntityType.link) {
-        throw const FormatException(
-          'Backup destination contains a symbolic link.',
-        );
-      }
-    }
   }
 }
 
 class _LocalSnapshot {
-  const _LocalSnapshot(this.modifiedAt, this.sha256, this.hasLocalData);
+  const _LocalSnapshot(
+    this.modifiedAt,
+    this.sha256,
+    this.contentSha256,
+    this.hasLocalData,
+  );
 
   final DateTime modifiedAt;
   final String sha256;
+
+  /// 不含时间戳的内容摘要。
+  final String contentSha256;
   final bool hasLocalData;
 }
 
@@ -525,10 +524,14 @@ class _DecodedSnapshot {
     this.archive,
     this.modifiedAt,
     this.sha256,
+    this.contentSha256,
   );
 
   final InputFileStream input;
   final Archive archive;
   final DateTime modifiedAt;
   final String sha256;
+
+  /// 旧备份没有这个字段，为 null。
+  final String? contentSha256;
 }

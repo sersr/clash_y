@@ -100,9 +100,7 @@ class ProxyCard extends StatelessWidget {
     return InkButton(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       onPressed: () {
-        if (type == 'Selector') {
-          clashMainNotifier.selectProxy(proxyGroupName, itemName);
-        }
+        clashMainNotifier.selectProxy(proxyGroupName, itemName);
       },
       backgroundColor: selected
           ? const Color.fromARGB(255, 205, 205, 205)
