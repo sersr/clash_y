@@ -126,6 +126,9 @@ Future<File> _goBuild({
   final executable = goExecutable();
   final arguments = [
     'build',
+    // 不把 git 版本戳打进二进制：否则每次提交（哪怕 Go 代码没动）产物哈希都会变，
+    // 已安装的 root 副本就被判定成旧的，应用每次都要重新提权安装服务。
+    '-buildvcs=false',
     '-trimpath',
     // 随包交付的服务二进制不需要调试符号：剥掉符号表和 DWARF 后体积小约 30%，
     // 语言运行时依赖的 pclntab 仍在，panic 栈依旧可读。
