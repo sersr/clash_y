@@ -76,11 +76,9 @@ class WebDavBackupService {
     }
 
     if (password.isNotEmpty) {
-      await _ensureSecureStorage();
-      await SimpleSecureStorage.write(_passwordKey, password);
+      await _writePassword(password);
     } else if (settings.username.trim().isEmpty) {
-      await _ensureSecureStorage();
-      await SimpleSecureStorage.delete(_passwordKey);
+      await _writePassword('');
     }
 
     final normalized = WebDavBackupSettings(
@@ -243,9 +241,30 @@ class WebDavBackupService {
     return '/${segments.join('/')}';
   }
 
+  /// macOS 现在是无证书的 ad-hoc 签名，拿不到 keychain-access-groups，
+  /// 数据保护钥匙串的读写一律返回 -34018，密码只能跟设置一起放在本地 webdav 箱。
+  bool get _localPasswordStore => Platform.isMacOS;
+
   Future<String?> _readPassword() async {
+    if (_localPasswordStore) {
+      final password = WebDavHive.password.value;
+      return password.isEmpty ? null : password;
+    }
     await _ensureSecureStorage();
     return SimpleSecureStorage.read(_passwordKey);
+  }
+
+  Future<void> _writePassword(String password) async {
+    if (_localPasswordStore) {
+      WebDavHive.password.value = password;
+      return;
+    }
+    await _ensureSecureStorage();
+    if (password.isEmpty) {
+      await SimpleSecureStorage.delete(_passwordKey);
+    } else {
+      await SimpleSecureStorage.write(_passwordKey, password);
+    }
   }
 
   Future<void> _ensureSecureStorage() {

@@ -40,7 +40,8 @@ enum Hives with StorageMixin, StorageMixinEnumBox, StorageMixinHive {
 }
 
 enum WebDavHive<T> with StorageEnum<T> {
-  settings<WebDavBackupSettings>();
+  settings<WebDavBackupSettings>(),
+  password<String>();
 
   @override
   StorageMixin get target => Hives.webdav;
@@ -49,6 +50,7 @@ enum WebDavHive<T> with StorageEnum<T> {
   StorageTransform get transform {
     return switch (this) {
       .settings => .new(WebDavBackupSettings.fromJson, WebDavBackupSettings()),
+      .password => .base(''),
     };
   }
 }
