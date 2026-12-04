@@ -35,6 +35,7 @@ export 'src/utils/equal.dart';
 export 'src/widget/base_dialog.dart';
 export 'src/widget/base_scaffold.dart';
 export 'src/data_status.dart';
+export 'src/widget/screen_adapter.dart';
 
 export 'package:clash_service/api.dart';
 export 'package:clash_service/clash_service.dart' show fs;

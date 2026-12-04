@@ -12,6 +12,10 @@ class WindowRect {
 
   Size get size => .new(width, height);
 
+  Size getConstraintSize(BoxConstraints constraints) {
+    return constraints.constrain(size);
+  }
+
   factory WindowRect.fromJson(Map<String, dynamic> json) =>
       _$WindowRectFromJson(json);
   Map<String, dynamic> toJson() => _$WindowRectToJson(this);

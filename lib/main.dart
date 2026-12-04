@@ -12,7 +12,7 @@ import 'init.dart';
 import 'pages/app.dart';
 
 void main() async {
-  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final binding = MyFlutterBinding.ensureInitialized();
 
   requestNotification();
 
@@ -29,11 +29,11 @@ void main() async {
 }
 
 void runDesktop() {
-  final BoxConstraints constraints = .new(minWidth: 432, minHeight: 400);
+  final BoxConstraints constraints = .new(minWidth: 385, minHeight: 520);
   final rect = WindowHive.windowRect.value;
 
   final WindowController controller = .new(
-    size: rect.size,
+    size: rect.getConstraintSize(constraints),
     constraints: constraints,
     delegate: AppControllerDelegate(),
   )..setConstraints(constraints);
