@@ -1,6 +1,11 @@
 package io.aote.vpnService
 
-internal object VpnServiceContract {
+/**
+ * The actions/extras shared between [VpnCommands] and [ClashVpnService].
+ *
+ * Keep it the only place these strings are defined.
+ */
+object VpnServiceContract {
     const val ACTION_START = "io.aote.vpnService.action.START"
     const val ACTION_START_CORE = "io.aote.vpnService.action.START_CORE"
     const val ACTION_RELOAD_CONFIG = "io.aote.vpnService.action.RELOAD_CONFIG"

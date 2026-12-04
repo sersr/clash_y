@@ -11,8 +11,11 @@ void main() {
   test('start and stop are no-ops off Android', () async {
     // The guard must run before any JNI handle is touched, otherwise importing
     // the plugin on desktop would initialise a JVM that is not there.
-    expect(await start('/data/local/tmp'), Platform.isAndroid);
-    expect(await stop(), Platform.isAndroid);
+    expect(
+      await AndroidVpnService.start('/data/local/tmp'),
+      Platform.isAndroid,
+    );
+    expect(await AndroidVpnService.stopVpn(), Platform.isAndroid);
   });
 
   test('an empty configuration directory is rejected', () async {

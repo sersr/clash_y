@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:hive_ce/hive.dart';
@@ -91,7 +93,25 @@ enum WindowHive<T> with StorageEnum<T> {
   StorageTransform get transform {
     switch (this) {
       case WindowHive.windowRect:
-        return .new(WindowRect.fromJson, WindowRect.zero);
+        const Size size = .new(432, 786);
+        Offset offset = .new(20, 20);
+
+        if (PlatformDispatcher.instance.displays case Iterable(
+          firstOrNull: var first?,
+        )) {
+          final sSize = first.size / first.devicePixelRatio;
+          offset = .new(sSize.width - size.width - 20, 20);
+        }
+
+        return .new(
+          WindowRect.fromJson,
+          WindowRect(
+            dx: offset.dx,
+            dy: offset.dy,
+            width: size.width,
+            height: size.height,
+          ),
+        );
     }
   }
 }

@@ -31,30 +31,15 @@ void main() async {
 void runDesktop() {
   final BoxConstraints constraints = .new(minWidth: 432, minHeight: 400);
   final rect = WindowHive.windowRect.value;
-  Size size;
-  if (rect == .zero) {
-    size = .new(432, 786);
-  } else {
-    size = rect.size;
-  }
 
   final WindowController controller = .new(
-    size: size,
+    size: rect.size,
     constraints: constraints,
     delegate: AppControllerDelegate(),
   )..setConstraints(constraints);
   final window = controller.nativeWindow;
   if (window != null) {
-    if (rect == .zero) {
-      if (PlatformDispatcher.instance.displays case Iterable(
-        firstOrNull: var first?,
-      )) {
-        final sSize = first.size / first.devicePixelRatio;
-        window.position = .new(x: sSize.width - size.width - 20, y: 20);
-      }
-    } else {
-      window.position = .new(x: rect.dx, y: rect.dy);
-    }
+    window.position = .new(x: rect.dx, y: rect.dy);
   }
 
   late int id;

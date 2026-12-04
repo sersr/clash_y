@@ -1,5 +1,5 @@
 name: clash_service_android
-description: "Android VPN backend for clash_service, implemented with jni_flutter."
+description: "Android VPN backend for clash_service, implemented with pigeon native interop."
 version: 0.0.1
 publish_to: none
 
@@ -8,30 +8,29 @@ environment:
   flutter: '>=3.3.0'
 
 dependencies:
-  # Supplies `libclash.so` (and the `ClashCore` native methods it registers) to
-  # the application through a native-assets build hook.
-  clash_core:
-    path: ../clash_core
   flutter:
     sdk: flutter
-  jni: ^1.0.0
-  jni_flutter: ^1.0.3
+  # The generated native-interop bindings call into Kotlin through package:jni,
+  # and the generated Dart imports package:meta.
+  jni: ^1.1.1
+  meta: ^1.9.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  jnigen: ^1.0.1
+  # Draws the Dart/Kotlin interface from `pigeons/vpn.dart` and runs jnigen to
+  # build the direct JNI bindings behind it.
+  pigeon: ^30.0.4
+  jnigen: ^1.0.0
 
 flutter:
-  # The plugin has no Flutter plugin entry point: Dart drives the VPN
-  # service through package:jni, and `jni_flutter` supplies the Android
-  # application context and activity.
-  #
-  # `ffiPlugin: true` is what keeps the Android library module (Kotlin sources
-  # plus the manifest that declares ClashVpnService) in the application's Gradle
-  # build; without it the module would be skipped as a Dart-only plugin.
+  # The plugin has a real Android entry point: `ClashServiceAndroidPlugin`
+  # implements the pigeon-generated `VpnApi` over JNI, and declaring it here is
+  # what keeps the Android library module (Kotlin sources plus the manifest that
+  # declares ClashVpnService) in the application's Gradle build.
   plugin:
     platforms:
       android:
-        ffiPlugin: true
+        package: io.aote.vpnService
+        pluginClass: ClashServiceAndroidPlugin

@@ -106,7 +106,7 @@ packages:
     source: hosted
     version: "2.0.4"
   clash_core:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../clash_core"
       relative: true
@@ -327,18 +327,10 @@ packages:
     dependency: transitive
     description:
       name: jni
-      sha256: "6b9ca0602fef0230e83149afbe3f9f8227e94f2bbe84a1da4f14d699742f402d"
+      sha256: "19764f78f6b9e0d40f6395b04649d1046eb57f5ccf05afce50cc63e5a82777b0"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.0"
-  jni_flutter:
-    dependency: transitive
-    description:
-      name: jni_flutter
-      sha256: "0dd33d67797560f66e961a6053882d4df54bd345bf063b8fe7ea133f7ad8b191"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.4+1"
+    version: "1.2.1"
   jni_util:
     dependency: transitive
     description:

@@ -109,7 +109,7 @@ go test ./internal/clashservice/
 ## 六、已知坑
 
 1. **hook 缓存**：见上，`flutter clean` 是唯一可靠手段。
-2. **R8 混淆**：Dart 通过 `JClass.forName` 反射的 Java/Kotlin 类，必须在 `android/app/proguard-rules.pro` 里 keep。被混淆后 `forName` 抛异常，代码通常静默降级，很难发现（`StartResultReceiver` 就是例子）。
+2. **R8 混淆**：Dart 通过 JNI 按名字解析的 Kotlin 类（pigeon 的 `VpnApiRegistrar`、`FlutterError`，以及插件入口 `ClashServiceAndroidPlugin`），必须在 `android/app/proguard-rules.pro` 里 keep。被混淆后 JNI 找不到类，代码通常静默降级，很难发现。
 3. **Android 的进程边界**：Go 和 Kotlin 同在 `:vpn` 进程，所以 Kotlin 可以直接 JNI 调 Go；但 Flutter 在 main 进程，跨进程只能靠 Binder（`ResultReceiver`）或 cs.sock。别想当然地传对象。
 4. **cs.sock 存在 ≠ VPN 开着**：关代理后内核和 socket 都还在。判断 TUN 状态只能看 `Status().vpn`。
 5. **daemon 是 root，App 不是**：daemon 里能做的不代表 App 层能直接做，权限相关的逻辑留在 daemon。

@@ -1,61 +1,10 @@
 /// Android VPN backend for `package:clash_service`.
 ///
-/// Implemented with JNIgen, `package:jni`, and `package:jni_flutter`: the VPN
-/// consent flow, service intent, and service start/stop calls happen in Dart,
-/// while the Android VpnService component is implemented in Kotlin.
+/// Dart only bridges: each command is a single call into the Kotlin
+/// `io.aote.vpnService.ClashServiceAndroidPlugin`, which owns the VPN consent
+/// flow, the service intents and the wait for the service's verdict. The calls
+/// go through pigeon native interop (JNI, no `MethodChannel`) and block, so
+/// they run on a dedicated background isolate.
 library;
 
-import 'src/android_vpn_service.dart';
-
 export 'src/android_vpn_service.dart' show AndroidVpnService;
-
-/// Starts the bundled Clash core without establishing the VPN interface.
-Future<bool> startCore(
-  String configDir, {
-  String? profileName,
-  String? controllerSocketPath,
-}) {
-  return AndroidVpnService.startCore(
-    configDir,
-    profileName: profileName,
-    controllerSocketPath: controllerSocketPath,
-  );
-}
-
-/// Starts the bundled VPN service with [configDir] as mihomo's configuration
-/// directory.
-///
-/// [allowList] enables per-application allow-list routing. The Android service
-/// also adds its own package, which owns the TUN, to that list.
-///
-/// Returns `false` when the platform is not Android, when [configDir] is empty,
-/// when the user rejects the VPN consent dialog, or when the foreground service
-/// could not be started.
-///
-/// A `true` result means the service was asked to start. mihomo loads its
-/// configuration asynchronously, so callers that depend on mihomo itself should
-/// poll its API until it answers.
-Future<bool> start(
-  String configDir, {
-  String? profileName,
-  String? controllerSocketPath,
-  bool allowList = false,
-  List<String> allowedApplications = const <String>[],
-  List<String> disallowedApplications = const <String>[],
-}) {
-  return AndroidVpnService.start(
-    configDir,
-    profileName: profileName,
-    controllerSocketPath: controllerSocketPath,
-    allowList: allowList,
-    allowedApplications: allowedApplications,
-    disallowedApplications: disallowedApplications,
-  );
-}
-
-/// 关闭代理：撤掉 VPN 接口并关掉 mixed 等入站端口，内核本身继续存活，
-/// 控制器 API（/proxies 等）照常可用。真正结束内核用 close()。
-Future<bool> stop() => AndroidVpnService.stopVpn();
-
-/// Stops the service and the Clash core entirely.
-Future<bool> close() => AndroidVpnService.close();
