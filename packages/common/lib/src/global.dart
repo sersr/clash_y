@@ -12,8 +12,8 @@ Future<T?> wrap<T>(FutureOr<T> Function() future) async {
   try {
     final res = await future();
     return res;
-  } catch (e) {
-    Log.e(e);
+  } catch (e,s) {
+    Log.e('$e\n$s');
     return null;
   }
 }

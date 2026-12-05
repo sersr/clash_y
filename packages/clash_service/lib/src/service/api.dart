@@ -20,6 +20,7 @@ abstract final class _Apis {
   static const clashVpnStop = 'clash/vpn/stop';
   static const clashVpnStatus = 'clash/vpn/status';
   static const clashEvents = 'clash/events';
+  static const clashMode = 'clash/mode';
   static const clashReload = 'clash/reload';
   static const clashProfile = 'clash/profile';
 }
@@ -68,8 +69,24 @@ abstract final class ClashServiceApi {
     return .transform(res.data);
   }
 
-  static Future<ApiResp> startVpn(ClashProfile profile) async {
-    final res = await _dio.post(_Apis.clashVpnStart, data: profile.toJson());
+  /// 开代理。`tun` 为 false 时只监听入站端口（mixed 等），不装 TUN，适合
+  /// 让 App 自己指向 mixed-port 的场景。
+  static Future<ApiResp> startVpn(
+    ClashProfile profile, {
+    bool tun = true,
+  }) async {
+    final res = await _dio.post(
+      _Apis.clashVpnStart,
+      data: {...profile.toJson(), 'tun': tun},
+    );
+
+    return .transform(res.data);
+  }
+
+  /// 就地切换路由模式（global/rule/direct）：服务端不重启内核，只改路由策略，
+  /// 并把值记进状态文件，App 关闭期间托盘改的模式靠它留下来。
+  static Future<ApiResp> setMode(String mode) async {
+    final res = await _dio.post(_Apis.clashMode, data: {'mode': mode});
 
     return .transform(res.data);
   }
@@ -131,7 +148,8 @@ abstract final class ClashServiceApi {
     }
   }
 
-  /// 内核是否在跑：一次 HTTP 查询，走 `GET /clash/status`。
+  /// 代理是否在跑（入站端口是否在监听）：一次 HTTP 查询，走
+  /// `GET /clash/status`，与 TUN 开不开无关。
   ///
   /// 这是 [watchStatus] 不可用时的一次性兜底；实时跟随用状态流。
   static Future<bool> isClashRunning() async {
@@ -187,9 +205,15 @@ abstract final class ClashServiceApi {
   static ClashStatus? _parseStatus(String line) {
     try {
       if (jsonDecode(line) case final Map<Object?, Object?> json) {
+        // 旧版服务没有 `proxy` 这一帧字段，那边的 `vpn` 就是代理状态。
         return ClashStatus(
           core: json['core'] == true,
+          proxy: (json['proxy'] ?? json['vpn']) == true,
           vpn: json['vpn'] == true,
+          mode: switch (json['mode']) {
+            final String value when value.isNotEmpty => value,
+            _ => null,
+          },
         );
       }
     } catch (_) {
@@ -270,14 +294,26 @@ class _RetryInterceptor extends Interceptor {
 
 /// core 推送的一帧状态。
 ///
-/// [core] 是内核是否在应答，[vpn] 是 TUN 是否还开着，与
-/// `/clash/vpn/status` 同源。
+/// [core] 内核是否在应答；[proxy] 入站端口是否在监听，与 `/clash/status`
+/// 同源，这是「代理开着」的判据；[vpn] TUN 是否装着，与 `/clash/vpn/status`
+/// 同源。关掉 TUN 后 [proxy] 仍为 true。
+///
+/// [mode] 是内核当前的路由模式（global/rule/direct），代理没开时为 null。
+/// 托盘改了模式会从这一列推过来，App 据此同步自己的设置。
 class ClashStatus {
-  const ClashStatus({required this.core, required this.vpn});
+  const ClashStatus({
+    required this.core,
+    required this.proxy,
+    required this.vpn,
+    this.mode,
+  });
 
   final bool core;
+  final bool proxy;
   final bool vpn;
+  final String? mode;
 
   @override
-  String toString() => 'ClashStatus(core: $core, vpn: $vpn)';
+  String toString() =>
+      'ClashStatus(core: $core, proxy: $proxy, vpn: $vpn, mode: $mode)';
 }

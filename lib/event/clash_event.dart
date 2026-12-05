@@ -25,10 +25,15 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     SettingsHive.allowLan.val,
     SettingsHive.ipv6.val,
     SettingsHive.logLevel.val,
-    SettingsHive.tunEnabled.val,
     SettingsHive.tunStack.val,
-    SettingsHive.mode.val,
   ]);
+
+  void updateMode(SettingMode mode) {
+    if (SettingsHive.mode.value != mode) {
+      SettingsHive.mode.value = mode;
+      reloadCurrentConfig();
+    }
+  }
 
   Timer? _refreshIp;
 
@@ -83,7 +88,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     await Future.delayed(const Duration(seconds: 1));
     final info = await IpAddr.getIpInfo();
     return info;
-  }.mount(this);
+  }.mount(this, retryDuration: const Duration(seconds: 10));
 
   Future<ClashProfile> currentClashProfile() => _currentProfile.valueAsync;
 
@@ -120,6 +125,9 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
       }
 
       if (io.Platform.isMacOS || io.Platform.isLinux || io.Platform.isWindows) {
+        // 把自己当前的模式先交给服务端。服务端记着这份值，重载完会按它纠正
+        // config.yaml 里的旧 mode；否则 App 里改的模式会被服务端的旧值盖回去。
+        await ClashService.setMode(SettingsHive.mode.value.name);
         final response = await ClashService.reloadClashConfig();
         if (!response.success) {
           Log.e('reload Clash config failed: ${response.data}');

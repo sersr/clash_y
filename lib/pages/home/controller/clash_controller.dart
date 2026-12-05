@@ -34,10 +34,18 @@ class ClashController with NopLifecycle, AlScopeManager {
 
   bool get isActived => _data.data is DataSuccess;
 
+  /// 代理是否在跑：入站端口（mixed 等）在监听。与 TUN 开不开无关，App 自己
+  /// 指向 mixed-port 时同样算「运行中」。
   final _isRunning = false.val;
   bool get isRunning => _isRunning.value;
 
   AV<bool> get isRunningRaw => _isRunning;
+
+  /// TUN 是否装着，单独一列：关掉 TUN 后 [isRunning] 仍为 true，这里为 false。
+  final _isVpnActive = false.val;
+  bool get isVpnActive => _isVpnActive.value;
+
+  AV<bool> get isVpnActiveRaw => _isVpnActive;
 
   final DataStatusScope<Null, Null> loading = .idle();
   bool get isLoading {
@@ -60,19 +68,29 @@ class ClashController with NopLifecycle, AlScopeManager {
   late AppLifecycleListener appLifecycleListener;
 
   /// core 通过控制 socket 推送的状态流；断线重连由 [ClashService.watchStatus]
-  /// 负责，这里只把帧映射到 [isRunning]。轮询 [ClashService.isVpnActive] 仍保留，
-  /// 作为流没接上时的兜底。
+  /// 负责，这里只把帧映射到 [isRunning] 与 [isVpnActive]。轮询
+  /// [ClashService.isProxyActive] 仍保留，作为流没接上时的兜底。
   StreamSubscription<ClashStatus>? _status;
 
   IPInfo? get ipInfo => clashEvent.ipInfo.value;
 
+  // val 在 Global 里是弱引用，监听器所在的对象必须自己持有它，否则它被释放后
+  // 重新取到的是另一个对象，之前的监听就失效了（见 StorageEnum 的注释）。
+  final tunEnabled = SettingsHive.tunEnabled.val;
+  final mode = SettingsHive.mode.val;
   @override
   void nopInit() {
     super.nopInit();
     _initialization = _loadInitialState();
     _status = ClashService.watchStatus().listen((status) {
-      if (isRunning != status.vpn) _isRunning.value = status.vpn;
+      if (isLoading) return;
+      if (isRunning != status.proxy) _isRunning.value = status.proxy;
+      if (isVpnActive != status.vpn) _isVpnActive.value = status.vpn;
+      if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
+
+    tunEnabled.addListener(_onTunChanged);
+    mode.addListener(_onModeChanged);
     startLoop();
     _loop();
     appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
@@ -84,6 +102,8 @@ class ClashController with NopLifecycle, AlScopeManager {
     _traffic?.cancel();
     _timer?.cancel();
     _status?.cancel();
+    tunEnabled.removeListener(_onTunChanged);
+    mode.removeListener(_onModeChanged);
 
     appLifecycleListener.dispose();
     super.nopDispose();
@@ -201,7 +221,10 @@ class ClashController with NopLifecycle, AlScopeManager {
 
   Future<void> _start() async {
     try {
-      if (defaultTargetPlatform.isDesktop &&
+      // 只开端口不装 TUN 时不需要独占 VPN，也就不必因为别的 VPN 而拒绝启动。
+      final tun = SettingsHive.tunEnabled.value;
+      if (tun &&
+          defaultTargetPlatform.isDesktop &&
           await ClashService.hasOtherVpnConnection()) {
         _reportError(
           'Another VPN connection or tunnel route is active. '
@@ -216,6 +239,7 @@ class ClashController with NopLifecycle, AlScopeManager {
       final started = await ClashService.startVpn(
         profile,
         allowList: mode == .whiteList,
+        tun: tun,
         allowedApplications: mode == .whiteList
             ? SettingsHive.allowApplications.value
             : const <String>[],
@@ -294,19 +318,58 @@ class ClashController with NopLifecycle, AlScopeManager {
     return _loop();
   }
 
+  /// 查询代理与 TUN 两条状态。两者独立：关了 TUN 只有 [isVpnActive] 为 false。
   Future<bool> _queryRunningState() async {
-    late final bool running;
+    var running = false;
     try {
-      running = await ClashService.isVpnActive();
+      running = await ClashService.isProxyActive();
     } catch (e) {
       Log.e('check Clash status failed: $e');
-      running = false;
     }
-
     if (isRunning != running) {
       _isRunning.value = running;
     }
+
+    var vpn = false;
+    try {
+      vpn = await ClashService.isVpnActive();
+    } catch (e) {
+      Log.e('check TUN status failed: $e');
+    }
+    if (isVpnActive != vpn) {
+      _isVpnActive.value = vpn;
+    }
     return running;
+  }
+
+  /// 把托盘（服务端）改的模式同步回 App 的设置。
+  ///
+  /// 只在两边不一致时才动手：App 自己改模式时，重启后的内核报的就是新值，
+  /// 这里不会触发，所以不会来回打架。写入后照常走既有流程重写 config.yaml，
+  /// 下次 reload 才不会用旧模式把托盘的选择冲掉。
+  void _syncMode(String name) {
+    if (SettingsHive.mode.value.name == name) return;
+    for (final mode in SettingMode.values) {
+      if (mode.name != name) continue;
+      Log.w('mode changed outside the app: $name');
+      SettingsHive.mode.value = mode;
+      return;
+    }
+  }
+
+  /// TUN 开关只有重启才会生效：reload 是拿上一次提交的 tun 状态重放配置。
+  /// 移动端没有「只有端口」的形态，开关不会改变行为，也就不必重启。
+  /// App 里改模式时立刻告诉服务端：它记住这个值并在内核上就地切换，不用等
+  /// 内核重启。之后任何一次重载也都会重新上报一次（见 ClashEvent 的重载），
+  /// 所以即使这次请求失败，下一次重载也会把值补上。
+  void _onModeChanged() {
+    if (!defaultTargetPlatform.isDesktop) return;
+    unawaited(ClashService.setMode(SettingsHive.mode.value.name));
+  }
+
+  void _onTunChanged() async {
+    if (!defaultTargetPlatform.isDesktop) return;
+    restart();
   }
 
   Iterable<String> get proxyKeys sync* {
@@ -340,6 +403,9 @@ class ClashController with NopLifecycle, AlScopeManager {
   }
 
   Future<void> restart() async {
+    if (_queue.runner case var r?) {
+      await r;
+    }
     if (!isRunning) return;
     await ClashService.stopVpn();
     await start();

@@ -107,9 +107,21 @@ abstract final class ClashService {
     if (!_isDesktop) return;
     if (!await _isDesktopServiceRunning()) return;
 
-    final serviceVersion = await ClashServiceApi.getServiceVersion();
+    var serviceVersion = await ClashServiceApi.getServiceVersion();
     if (serviceVersion != null && !_isVersionOlder(serviceVersion, version)) {
       return;
+    }
+    if (serviceVersion == null) {
+      // socket 还没就绪时读不到版本（守护进程刚被 launchd 拉起、或者正在
+      // 重装）。这时候重装会把一个正在跑的代理掐断一次，先等它把 socket
+      // 交出来再问一次。
+      if (await waitForService(timeout: const Duration(seconds: 3))) {
+        serviceVersion = await ClashServiceApi.getServiceVersion();
+      }
+      if (serviceVersion != null &&
+          !_isVersionOlder(serviceVersion, version)) {
+        return;
+      }
     }
 
     if (serviceVersion == null) {
@@ -218,6 +230,7 @@ abstract final class ClashService {
   static Future<bool> start(
     ClashProfile profile, {
     bool allowList = false,
+    bool tun = true,
     List<String> allowedApplications = const [],
     List<String> disallowedApplications = const [],
     required String controllerSocketPath,
@@ -234,22 +247,35 @@ abstract final class ClashService {
     return startVpn(
       profile,
       allowList: allowList,
+      tun: tun,
       allowedApplications: allowedApplications,
       disallowedApplications: disallowedApplications,
       controllerSocketPath: controllerSocketPath,
     );
   }
 
-  /// 开代理：装 TUN、打开入站端口（mixed 等）。内核没起会先起。
+  /// 开代理：打开入站端口（mixed 等），[tun] 为 `true` 时再装 TUN 接管系统
+  /// 流量。内核没起会先起。
+  ///
+  /// `tun: false` 是「只有端口」的代理：App 自己把流量指到 mixed-port 即可，
+  /// 系统路由不变。移动端目前没有这条路径（Android 的 start 一定 establish
+  /// TUN，iOS 的 core 只能跟隧道一起活），[tun] 会被忽略。
   ///
   /// 只想要「内核可用、API 可用、但不开代理」用 [startCore]。
   static Future<bool> startVpn(
     ClashProfile profile, {
     bool allowList = false,
+    bool tun = true,
     List<String> allowedApplications = const [],
     List<String> disallowedApplications = const [],
     required String controllerSocketPath,
   }) async {
+    if (Platform.isAndroid || Platform.isIOS) {
+      if (!tun) {
+        Log.w('proxy-only start is not supported on mobile; TUN stays on');
+      }
+    }
+
     if (Platform.isAndroid) {
       final requested = await android.AndroidVpnService.start(
         profile.configDir,
@@ -284,8 +310,10 @@ abstract final class ClashService {
         Log.e('starting the desktop core failed: $e');
         return false;
       }
-      final vpnResponse = await ClashServiceApi.startVpn(profile);
-      return vpnResponse.success && await ClashServiceApi.isVpnActive();
+      final vpnResponse = await ClashServiceApi.startVpn(profile, tun: tun);
+      if (!vpnResponse.success) return false;
+      // 关掉 TUN 时只能按代理判成功：入站端口起来了就算开起来了。
+      return tun ? await ClashServiceApi.isVpnActive() : await isProxyActive();
     }
 
     return false;
@@ -330,8 +358,7 @@ abstract final class ClashService {
   static Future<ApiResp> reloadClashConfig() =>
       ClashServiceApi.reloadClashConfig();
 
-  /// Whether the platform's VPN interface or tunnel is active.
-  /// Waits until the platform reports [active].
+  /// Which TUN state the platform reports. Waits until it reports [active].
   ///
   /// Android starts and stops its TUN asynchronously inside the `:vpn`
   /// process, so the state read right after the intent still belongs to the
@@ -358,6 +385,36 @@ abstract final class ClashService {
     return ClashServiceApi.watchStatus();
   }
 
+  /// 把路由模式交给服务端。桌面端的服务会就地生效并记进状态文件——App 关闭
+  /// 期间托盘改的模式就是这么存下来的，下次起内核 App 靠状态流先对齐它。
+  ///
+  /// 移动端没有这个接口，返回 `false`，mode 仍由配置重载生效。
+  static Future<bool> setMode(String mode) async {
+    if (!_isDesktop) return false;
+    try {
+      final response = await ClashServiceApi.setMode(mode);
+      if (!response.success) {
+        Log.w('set Clash mode failed: ${response.msg}');
+      }
+      return response.success;
+    } catch (e) {
+      Log.e('set Clash mode failed: $e');
+      return false;
+    }
+  }
+
+  /// 代理是否在跑：入站端口在监听即为真，与 TUN 开不开无关。首页的运行
+  /// 状态用这个，TUN 的有无用 [isVpnActive]。
+  static Future<bool> isProxyActive() async {
+    // iOS 没有控制 socket，core 只能跟隧道一起活，隧道的状态就是代理的状态。
+    if (Platform.isIOS) return IOSVpnService.isActive();
+    if (Platform.isAndroid || _isDesktop) {
+      return ClashServiceApi.isClashRunning();
+    }
+    return false;
+  }
+
+  /// TUN 是否装着（与代理是否在跑无关）。
   static Future<bool> isVpnActive() async {
     // Android 也问 cs.sock：状态由 core 依据真实 TUN 回答。之前是读服务进程
     // 落盘的标记，进程被杀或手机重启后它仍写着「1」，首页就会一直转圈。

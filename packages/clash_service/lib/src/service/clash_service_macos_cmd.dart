@@ -152,17 +152,19 @@ abstract final class MacOSServiceProcess {
     final expectedDaemon = _daemonPlist(clashSocketPath, uid);
     final expectedTray = _trayPlist(clashSocketPath);
     final bundledHash = await _sha256(_servicePath);
-    final installedHash = await _sha256(_installedServicePath);
     final legacyTrayPresent = File(_legacyTrayPlistPath).existsSync();
     final plistChanged =
         await _readFileIfExists(_daemonPlistPath) != expectedDaemon;
     final daemonLoaded = await _launchctlPrint('system/$_serviceLabel') != null;
 
+    // 二进制内容不再参与判断：重装一次就要 bootout + bootstrap，正在跑的
+    // 代理会被掐断（守护进程的代理状态不落盘）。开发期改了服务却没升版本号，
+    // 会让每次打开 App 都重启一次守护进程、断一次代理。升级走版本号：
+    // updateDesktopServiceIfOutdated 发现服务版本更旧时会带 forceRestart 重装。
     final reinstallDaemon =
         forceRestart ||
         plistChanged ||
         bundledHash == null ||
-        bundledHash != installedHash ||
         !daemonLoaded;
     final reinstallTray =
         forceRestart ||

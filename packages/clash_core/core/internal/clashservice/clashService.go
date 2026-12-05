@@ -47,7 +47,7 @@ import (
 const (
 	// serviceVersion must stay below the app's own version so
 	// `ClashService.updateDesktopServiceIfOutdated` reinstalls stale daemons.
-	serviceVersion = "0.0.2"
+	serviceVersion = "0.0.3"
 
 	serviceSocketUnixPath = "/tmp/clashy/clash_service.sock"
 	servicePipePath       = `\\.\pipe\clashy\clash_service.pipe`
@@ -162,11 +162,15 @@ func (desktopHost) Memory() any { return memorySnapshot() }
 
 func (desktopHost) Status() (bool, bool) { return core.status() }
 
-func (desktopHost) Start(body any, vpn bool) *Response { return startProfile(body, vpn) }
+func (desktopHost) Start(body any, tun bool) *Response { return startProfile(body, tun) }
 
 func (desktopHost) StartCore(body any) *Response { return startCoreProfile(body) }
 
 func (desktopHost) CoreStarted() bool { return core.isStarted() }
+
+func (desktopHost) Mode() string { return core.modeName() }
+
+func (desktopHost) SetMode(body any) *Response { return setMode(body) }
 
 func (desktopHost) StopVPN() *Response { return stopVpn() }
 
@@ -187,7 +191,7 @@ func (desktopHost) Profiles() ProfileHooks {
 				return
 			}
 			core.updateProfile(profile)
-			if err := core.commitAPIState(profile, core.desiredVpnEnabled()); err != nil {
+			if err := core.commitAPIState(profile, core.desiredTunEnabled()); err != nil {
 				logf("save Clash state failed: %v", err)
 			}
 		},
@@ -267,7 +271,10 @@ func clashRuntimeInfo() map[string]string {
 
 // ------------------------------------------------------------- API handlers
 
-func startProfile(data any, vpnEnabled bool) *Response {
+// startProfile 是「开代理」：入站端口（mixed 等）一律监听，tunEnabled 决定
+// 是否在此基础上再建 TUN。关掉 TUN 时 App 可以手动指向 mixed-port，代理照常
+// 生效，只是系统流量不被接管。
+func startProfile(data any, tunEnabled bool) *Response {
 	profile := parseProfile(data)
 	if profile == nil || profile.ConfigDir == "" {
 		// 托盘没有 profile 数据，只能用上一次持久化的那份来开代理。
@@ -277,11 +284,11 @@ func startProfile(data any, vpnEnabled bool) *Response {
 		return Error("invalid profile")
 	}
 
-	if err := core.run(profile.ConfigDir, vpnEnabled); err != nil {
+	if err := core.run(profile.ConfigDir, tunEnabled); err != nil {
 		return Error(err.Error())
 	}
 	core.setProfile(profile)
-	if err := core.commitAPIState(profile, vpnEnabled); err != nil {
+	if err := core.commitAPIState(profile, tunEnabled); err != nil {
 		return Error("save Clash state failed: " + err.Error())
 	}
 	return OK(nil)
@@ -294,12 +301,12 @@ func (c *coreRuntime) applyRefreshedConfig(dir string) error {
 	backupPath := configPath + ".bak"
 
 	c.mu.Lock()
-	vpnEnabled := c.desiredVPN
+	tunEnabled := c.desiredTun
 	proxyActive := c.proxyActive
 	restart := c.started && c.configDir == dir
 	var restartErr error
 	if restart {
-		restartErr = c.restartLocked(dir, vpnEnabled)
+		restartErr = c.restartLocked(dir, tunEnabled)
 		// 新配置里带着 mixed-port/tun，重放会把代理「顺手打开」；代理本来是
 		// 关着的（stop 之后），重放完要再关回去，保持 stop 的语义。
 		if restartErr == nil && !proxyActive {
@@ -328,13 +335,30 @@ func (c *coreRuntime) applyRefreshedConfig(dir string) error {
 	c.mu.Lock()
 	var restoreErr error
 	if c.configDir == dir {
-		restoreErr = c.restartLocked(dir, vpnEnabled)
+		restoreErr = c.restartLocked(dir, tunEnabled)
 	}
 	c.mu.Unlock()
 	if restoreErr != nil {
 		logf("restore previous config failed: %v", restoreErr)
 	}
 	return restartErr
+}
+
+// setMode 处理 POST /clash/mode：托盘点 Global/Rule/Direct 走这里，改完立刻
+// 通过状态流推给 App，避免 App 下次 reload 用旧设置把它冲掉。
+func setMode(data any) *Response {
+	fields, ok := data.(map[string]any)
+	if !ok {
+		return Error("invalid body")
+	}
+	name, _ := fields["mode"].(string)
+	if name == "" {
+		return Error("mode is required")
+	}
+	if err := core.setMode(name); err != nil {
+		return Error(err.Error())
+	}
+	return OK(nil)
 }
 
 func stopVpn() *Response {
@@ -521,9 +545,11 @@ type coreRuntime struct {
 	// 是否胜任；关闭代理后 proxyActive=false 而 started 仍为 true，/proxies 等
 	// 控制器 API 继续可用。
 	proxyActive bool
-	runtimeVPN  bool
-	configDir   string
-	profile     *clashProfile
+	// runtimeVPN 表示 TUN 是否装着。proxyActive 只说明入站端口在监听：TUN 关掉
+	// 之后 proxyActive=true、runtimeVPN=false，App 照样能连 mixed-port。
+	runtimeVPN bool
+	configDir  string
+	profile    *clashProfile
 	// scheduler 是订阅刷新的定时器：桌面端和 mobile tunnel 共用
 	// internal/profilescheduler 这一套实现，只是桌面端把 dir 跟着 profile 换、
 	// 并把 settle 换成长一些的 DesktopSettleDelay。
@@ -533,7 +559,10 @@ type coreRuntime struct {
 
 	// Desired state, hydrated from disk and changed only by API commits.
 	apiProfile *clashProfile
-	desiredVPN bool
+	desiredTun bool
+	// apiMode 是持久化的路由模式，优先于 config.yaml 里的 mode：内核每次起来
+	// 之后都按它纠正一次。
+	apiMode string
 
 	recovering bool
 }
@@ -588,7 +617,9 @@ func (c *coreRuntime) isStarted() bool {
 	return c.started
 }
 
-func (c *coreRuntime) status() (running bool, vpnEnabled bool) {
+// status 报告「代理是否在跑」与「TUN 是否装着」。两者可以不同：TUN 关掉、只留
+// 入站端口时只有 proxyActive。
+func (c *coreRuntime) status() (proxy bool, vpn bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.proxyActive, c.runtimeVPN
@@ -600,10 +631,55 @@ func (c *coreRuntime) runtimeConfigDir() string {
 	return c.configDir
 }
 
-func (c *coreRuntime) desiredVpnEnabled() bool {
+func (c *coreRuntime) desiredTunEnabled() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.desiredVPN
+	return c.desiredTun
+}
+
+// modeName 报告内核正在跑的路由模式。mode 是 mihomo 的运行时状态，托盘直接改
+// 它（POST /clash/mode）时这里立刻可见，App 靠状态流把它同步回自己的设置。
+func (c *coreRuntime) modeName() string {
+	c.mu.Lock()
+	started := c.started
+	c.mu.Unlock()
+	if !started {
+		return ""
+	}
+	return tunnel.Mode().String()
+}
+
+// applyAPIModeLocked 把持久化的模式应用到刚起来的内核上。The caller holds mu.
+func (c *coreRuntime) applyAPIModeLocked() {
+	if c.apiMode == "" || tunnel.Mode().String() == c.apiMode {
+		return
+	}
+	if mode, ok := tunnel.ModeMapping[c.apiMode]; ok {
+		tunnel.SetMode(mode)
+		logf("restored Clash mode %s", c.apiMode)
+	}
+}
+
+// setMode 就地改运行中的模式：只动路由策略，不重启内核、不碰 config.yaml。
+// 落盘由 App 负责——它收到状态流后会把新值写进自己的设置并重写 config.yaml。
+func (c *coreRuntime) setMode(name string) error {
+	mode, ok := tunnel.ModeMapping[strings.ToLower(name)]
+	if !ok {
+		return fmt.Errorf("invalid mode: %s", name)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// 内核没起也照样记下：App 可能在建连之前就改了模式，等内核起来时
+	// runLocked 会按它纠正。记不住就等于把这个选择丢了。
+	c.apiMode = mode.String()
+	if c.started {
+		tunnel.SetMode(mode)
+	}
+	if err := c.persistStateLocked(); err != nil {
+		// 模式已经生效；写盘失败只影响下次起内核时的对齐。
+		logf("save Clash mode failed: %v", err)
+	}
+	return nil
 }
 
 func (c *coreRuntime) apiConfigDir() string {
@@ -621,10 +697,10 @@ func (c *coreRuntime) apiProfileSnapshot() *clashProfile {
 	return c.apiProfile
 }
 
-func (c *coreRuntime) run(configDir string, vpnEnabled bool) error {
+func (c *coreRuntime) run(configDir string, tunEnabled bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.runLocked(configDir, vpnEnabled)
+	return c.runLocked(configDir, tunEnabled)
 }
 
 func (c *coreRuntime) setProfile(profile *clashProfile) {
@@ -682,11 +758,11 @@ func (c *coreRuntime) reload() error {
 	}
 
 	configDir := c.configDir
-	vpnEnabled := c.desiredVPN
+	tunEnabled := c.desiredTun
 	if err := c.stopLocked(); err != nil {
 		return err
 	}
-	return c.runLocked(configDir, vpnEnabled)
+	return c.runLocked(configDir, tunEnabled)
 }
 
 // stop stops the runtime without touching the persisted desired state. The
@@ -780,8 +856,8 @@ func (c *coreRuntime) closeSchedulerLocked() {
 }
 
 // runLocked starts (or restarts) the core for configDir. The caller holds mu.
-func (c *coreRuntime) runLocked(configDir string, vpnEnabled bool) error {
-	if c.configDir == configDir && c.started && c.proxyActive && c.runtimeVPN == vpnEnabled {
+func (c *coreRuntime) runLocked(configDir string, tunEnabled bool) error {
+	if c.configDir == configDir && c.started && c.proxyActive && c.runtimeVPN == tunEnabled {
 		return nil
 	}
 
@@ -795,19 +871,23 @@ func (c *coreRuntime) runLocked(configDir string, vpnEnabled bool) error {
 
 	c.started = false
 	c.runtimeVPN = false
-	err := startEngine(configDir, vpnEnabled)
+	err := startEngine(configDir, tunEnabled)
 
 	c.configDir = configDir
 	c.started = err == nil && engineStarted()
 	c.proxyActive = c.started
-	c.runtimeVPN = c.started && vpnEnabled
+	c.runtimeVPN = c.started && tunEnabled
 	if err != nil {
 		c.tunInterface = ""
 		return err
 	}
 
+	// config.yaml 里的 mode 可能是 App 上次写下的旧值；托盘改过的那份存在
+	// state 文件里，重启/起内核之后以它为准。
+	c.applyAPIModeLocked()
+
 	switch {
-	case !vpnEnabled:
+	case !tunEnabled:
 		c.tunInterface = ""
 	case runtime.GOOS == "darwin":
 		// macOS assigns the utun device name in the kernel, so identify it by
@@ -841,11 +921,11 @@ func (c *coreRuntime) stopLocked() error {
 }
 
 // restartLocked forces a full stop/start cycle. The caller holds mu.
-func (c *coreRuntime) restartLocked(configDir string, vpnEnabled bool) error {
+func (c *coreRuntime) restartLocked(configDir string, tunEnabled bool) error {
 	if err := c.stopLocked(); err != nil {
 		return err
 	}
-	return c.runLocked(configDir, vpnEnabled)
+	return c.runLocked(configDir, tunEnabled)
 }
 
 func firstDifference(values []string, previous []string) string {
@@ -897,8 +977,8 @@ func setHomeDir(configDir string) error {
 	return nil
 }
 
-// startEngine applies configDir/config.yaml. With vpnEnabled it also brings up
-// the TUN interface; without it only the proxy listeners and the controller run.
+// startEngine applies configDir/config.yaml: ApplyConfig 打开 mixed 等入站端口并
+// 起控制器。tunEnabled 时再建 TUN 接管系统流量，否则只是「端口可用的代理」。
 // ensureConfigFile rejects a config.yaml that is a symlink or not a regular file:
 // the daemon runs privileged, so the path it follows must be the real file inside
 // the configuration directory.
@@ -917,7 +997,7 @@ func ensureConfigFile(configDir string) error {
 	return nil
 }
 
-func startEngine(configDir string, vpnEnabled bool) error {
+func startEngine(configDir string, tunEnabled bool) error {
 	if err := setHomeDir(configDir); err != nil {
 		return err
 	}
@@ -950,7 +1030,7 @@ func startEngine(configDir string, vpnEnabled bool) error {
 	cfg.General.Tun.Enable = false
 	hub.ApplyConfig(cfg)
 
-	if !vpnEnabled {
+	if !tunEnabled {
 		engine.started = true
 		return nil
 	}
@@ -1078,8 +1158,14 @@ const (
 // ---------------------------------------------------------- state persistence
 
 type persistedState struct {
-	Profile    *clashProfile `json:"profile"`
-	VPNEnabled *bool         `json:"vpnEnabled"`
+	Profile *clashProfile `json:"profile"`
+	// TunEnabled 沿用 `vpnEnabled` 这个键名：旧版本落盘的文件要能直接读出来，
+	// 含义就是「开机恢复时是否装 TUN」。
+	TunEnabled *bool `json:"vpnEnabled"`
+	// Mode 是内核要跑的路由模式（global/rule/direct）。托盘在 App 关闭时也能
+	// 改它，所以这里必须记住：App 下次启动时靠它先对齐，而不是被 config.yaml
+	// 里上一次的值冲掉。
+	Mode string `json:"mode,omitempty"`
 }
 
 func (c *coreRuntime) restorePersisted() {
@@ -1108,16 +1194,17 @@ func (c *coreRuntime) restorePersisted() {
 		return
 	}
 
-	vpnEnabled := true
-	if state.VPNEnabled != nil {
-		vpnEnabled = *state.VPNEnabled
+	tunEnabled := true
+	if state.TunEnabled != nil {
+		tunEnabled = *state.TunEnabled
 	}
 
 	c.apiProfile = profile
-	c.desiredVPN = vpnEnabled
+	c.desiredTun = tunEnabled
+	c.apiMode = state.Mode
 	logf("restoring Clash from saved state %s", c.statePath)
 
-	if err := c.runLocked(profile.ConfigDir, vpnEnabled); err != nil {
+	if err := c.runLocked(profile.ConfigDir, tunEnabled); err != nil {
 		logf("restore Clash from saved state failed: %v", err)
 		return
 	}
@@ -1126,15 +1213,27 @@ func (c *coreRuntime) restorePersisted() {
 
 // commitAPIState writes the desired state submitted through the control API.
 // Runtime recovery and background work must never call this method.
-func (c *coreRuntime) commitAPIState(profile *clashProfile, vpnEnabled bool) error {
+func (c *coreRuntime) commitAPIState(profile *clashProfile, tunEnabled bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	c.apiProfile = profile
+	c.desiredTun = tunEnabled
+	return c.persistStateLocked()
+}
+
+// persistStateLocked writes profile + tun + mode as one file. The caller holds mu.
+func (c *coreRuntime) persistStateLocked() error {
 	if c.statePath == "" {
 		return errors.New("persisted state path is unavailable")
 	}
 
-	payload, err := json.Marshal(persistedState{Profile: profile, VPNEnabled: &vpnEnabled})
+	tunEnabled := c.desiredTun
+	payload, err := json.Marshal(persistedState{
+		Profile:    c.apiProfile,
+		TunEnabled: &tunEnabled,
+		Mode:       c.apiMode,
+	})
 	if err != nil {
 		return fmt.Errorf("encode Clash state: %w", err)
 	}
@@ -1150,8 +1249,6 @@ func (c *coreRuntime) commitAPIState(profile *clashProfile, vpnEnabled bool) err
 		return fmt.Errorf("commit Clash state: %w", err)
 	}
 
-	c.apiProfile = profile
-	c.desiredVPN = vpnEnabled
 	return nil
 }
 
@@ -1168,7 +1265,7 @@ func (c *coreRuntime) clearAPIState() error {
 
 	// apiProfile 留在内存里：托盘没有 profile，停掉之后再点「启动」要靠它
 	// 把内核重新拉起来。重启服务进程后才会真正丢掉。
-	c.desiredVPN = false
+	c.desiredTun = false
 	return nil
 }
 
@@ -1194,7 +1291,7 @@ func (c *coreRuntime) watchTunHealth(ctx context.Context) {
 
 func (c *coreRuntime) recoverTun(logHealthy bool) {
 	c.mu.Lock()
-	if c.recovering || !c.started || !c.desiredVPN || !c.runtimeVPN || c.configDir == "" {
+	if c.recovering || !c.started || !c.desiredTun || !c.runtimeVPN || c.configDir == "" {
 		c.mu.Unlock()
 		return
 	}
@@ -1239,20 +1336,20 @@ func (c *coreRuntime) recoverTun(logHealthy bool) {
 		c.mu.Unlock()
 		return
 	}
-	vpnEnabled := c.desiredVPN
+	tunEnabled := c.desiredTun
 	c.mu.Unlock()
 
-	if err := c.restart(configDir, vpnEnabled); err != nil {
+	if err := c.restart(configDir, tunEnabled); err != nil {
 		logf("restore TUN after wake failed: %v", err)
 		return
 	}
 	logf("TUN restored after system wake")
 }
 
-func (c *coreRuntime) restart(configDir string, vpnEnabled bool) error {
+func (c *coreRuntime) restart(configDir string, tunEnabled bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.restartLocked(configDir, vpnEnabled)
+	return c.restartLocked(configDir, tunEnabled)
 }
 
 // configEnablesTun reports whether the configuration on disk declares a TUN
@@ -1369,6 +1466,7 @@ const (
 	EventsPath       = "/clash/events"
 	CorePath         = "/clash/core"
 	CoreStatusPath   = "/clash/core/status"
+	ModePath         = "/clash/mode"
 	VPNStartPath     = "/clash/vpn/start"
 	VPNStopPath      = "/clash/vpn/stop"
 	ReloadPath       = "/clash/reload"
@@ -1416,14 +1514,19 @@ type Host interface {
 	Env() map[string]string
 	// Memory feeds GET /baseInfo/mem.
 	Memory() any
-	// Status reports whether the core runs and whether the tunnel is up.
-	Status() (started bool, vpn bool)
-	// Start 开代理：起内核并装 TUN。
-	Start(body any, vpn bool) *Response
+	// Status reports whether the proxy listeners are up and whether the TUN
+	// interface is installed. TUN off with the proxy on is a normal combination.
+	Status() (proxy bool, vpn bool)
+	// Start 开代理：起内核并监听入站端口，tun 决定是否再装 TUN。
+	Start(body any, tun bool) *Response
 	// StartCore 只起内核：控制器可用，不装 TUN、不监听入站端口。
 	StartCore(body any) *Response
 	// CoreStarted 报告内核与控制器是否在跑，与代理是否开着无关。
 	CoreStarted() bool
+	// Mode 是内核当前的路由模式（global/rule/direct），内核没起时为空。
+	Mode() string
+	// SetMode 就地改运行中的路由模式：不重启内核。
+	SetMode(body any) *Response
 	StopVPN() *Response
 	Reload() *Response
 	// Stop 关代理：撤 TUN、关入站监听，内核与控制器继续可用。
@@ -1483,7 +1586,7 @@ func Route(h Host, logf func(format string, args ...any)) RouteFunc {
 			if res != nil {
 				return res, http.StatusOK
 			}
-			return h.Start(data, true), http.StatusOK
+			return h.Start(data, bodyEnablesTun(data)), http.StatusOK
 
 		case CoreStatusPath:
 			if r.Method != http.MethodGet {
@@ -1495,8 +1598,8 @@ func Route(h Host, logf func(format string, args ...any)) RouteFunc {
 			if r.Method != http.MethodGet {
 				return nil, http.StatusMethodNotAllowed
 			}
-			started, _ := h.Status()
-			return OK(started), http.StatusOK
+			proxy, _ := h.Status()
+			return OK(proxy), http.StatusOK
 
 		case VPNStatusPath:
 			if r.Method != http.MethodGet {
@@ -1504,6 +1607,19 @@ func Route(h Host, logf func(format string, args ...any)) RouteFunc {
 			}
 			_, vpn := h.Status()
 			return OK(vpn), http.StatusOK
+
+		case ModePath:
+			switch r.Method {
+			case http.MethodGet:
+				return OK(h.Mode()), http.StatusOK
+			case http.MethodPost:
+				data, res := readBody(r)
+				if res != nil {
+					return res, http.StatusOK
+				}
+				return h.SetMode(data), http.StatusOK
+			}
+			return nil, http.StatusMethodNotAllowed
 
 		case CorePath, VPNStartPath:
 			if r.Method != http.MethodPost {
@@ -1513,12 +1629,12 @@ func Route(h Host, logf func(format string, args ...any)) RouteFunc {
 			if res != nil {
 				return res, http.StatusOK
 			}
-			// `/clash` and `/clash/vpn/start` 开代理（TUN + 入站端口）；
-			// `/clash/core` 只起内核：控制器可用但不监听端口。
+			// `/clash/vpn/start` 开代理（入站端口），body 里的 `tun` 决定是否连带
+			// 装 TUN；`/clash/core` 只起内核：控制器可用但不监听端口。
 			if r.URL.Path == CorePath {
 				return h.StartCore(data), http.StatusOK
 			}
-			return h.Start(data, true), http.StatusOK
+			return h.Start(data, bodyEnablesTun(data)), http.StatusOK
 
 		case VPNStopPath:
 			if r.Method != http.MethodPost {
@@ -1582,12 +1698,29 @@ func readBody(r *http.Request) (any, *Response) {
 	return data, nil
 }
 
+// bodyEnablesTun 读 body 里的 `tun` 开关。老版本 App 不带这个字段，缺省为
+// true：它们说的「开代理」就是连 TUN 一起开。
+func bodyEnablesTun(data any) bool {
+	fields, ok := data.(map[string]any)
+	if !ok {
+		return true
+	}
+	value, ok := fields["tun"]
+	if !ok {
+		return true
+	}
+	enabled, ok := value.(bool)
+	return !ok || enabled
+}
+
 // ServeHTTP runs one request through the shared envelope, panic guard and
 // logging. Every host uses this; only the Host differs.
 // statusSnapshot is one line of the [EventsPath] stream.
 type statusSnapshot struct {
-	Core bool `json:"core"`
-	VPN  bool `json:"vpn"`
+	Core  bool   `json:"core"`
+	Proxy bool   `json:"proxy"`
+	VPN   bool   `json:"vpn"`
+	Mode  string `json:"mode,omitempty"`
 }
 
 // ServeEvents streams the host state as newline-delimited JSON: one snapshot
@@ -1595,9 +1728,12 @@ type statusSnapshot struct {
 // [eventsHeartbeat] so a quiet connection is not dropped.
 //
 // The app subscribes to this instead of polling [VPNStatusPath], so the home
-// screen follows the core as soon as the tun opens or closes rather than on the
+// screen follows the proxy as soon as it opens or closes rather than on the
 // next timer tick. Polling stays available for one-shot checks and as the
 // fallback when the stream breaks.
+
+// `proxy` and `vpn` are independent: with the TUN off the proxy still listens
+// on mixed-port, so only `vpn` flips.
 func ServeEvents(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -1614,8 +1750,13 @@ func ServeEvents(
 		return
 	}
 
-	write := func(core, vpn bool) bool {
-		line, err := json.Marshal(statusSnapshot{Core: core, VPN: vpn})
+	write := func(core, proxy, vpn bool, mode string) bool {
+		line, err := json.Marshal(statusSnapshot{
+			Core:  core,
+			Proxy: proxy,
+			VPN:   vpn,
+			Mode:  mode,
+		})
 		if err != nil {
 			return false
 		}
@@ -1630,8 +1771,9 @@ func ServeEvents(
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 
-	core, vpn := h.Status()
-	if !write(core, vpn) {
+	proxy, vpn := h.Status()
+	mode := h.Mode()
+	if !write(h.CoreStarted(), proxy, vpn, mode) {
 		return
 	}
 	logf("GET %s -> 200 (stream opened)", r.URL.Path)
@@ -1646,16 +1788,17 @@ func ServeEvents(
 		case <-r.Context().Done():
 			return
 		case <-changes.C:
-			nextCore, nextVPN := h.Status()
-			if nextCore == core && nextVPN == vpn {
+			nextProxy, nextVPN := h.Status()
+			nextMode := h.Mode()
+			if nextProxy == proxy && nextVPN == vpn && nextMode == mode {
 				continue
 			}
-			core, vpn = nextCore, nextVPN
-			if !write(core, vpn) {
+			proxy, vpn, mode = nextProxy, nextVPN, nextMode
+			if !write(h.CoreStarted(), proxy, vpn, mode) {
 				return
 			}
 		case <-heartbeat.C:
-			if !write(core, vpn) {
+			if !write(h.CoreStarted(), proxy, vpn, h.Mode()) {
 				return
 			}
 		}
@@ -2106,15 +2249,21 @@ func (h *tunnelHost) Env() map[string]string {
 
 func (h *tunnelHost) Memory() any { return nil }
 
-// Status: this API only answers while the tunnel process is alive, so the core
-// is running by definition. The VPN side is asked from the platform: turning
-// the proxy off keeps the socket (and the core) alive while the TUN is gone.
+// Status: the tunnel process answers 代理/TUN 两列。移动端没有「只有端口」的
+// 形态：stopTun 会把入站监听和 TUN 一起关掉，所以两列始终相同。
 func (h *tunnelHost) Status() (bool, bool) {
 	vpn := h.vpnActive != nil && h.vpnActive()
-	return true, vpn
+	return vpn, vpn
 }
 
 func (h *tunnelHost) CoreStarted() bool { return true }
+
+// Mode 与桌面端同源：移动端的 core 也跑在隧道进程里。
+func (h *tunnelHost) Mode() string { return tunnel.Mode().String() }
+
+func (h *tunnelHost) SetMode(any) *Response {
+	return Error("the mode is changed by the app, not by this API")
+}
 
 func (h *tunnelHost) Start(any, bool) *Response {
 	return Error("the tunnel is started by the app, not by this API")

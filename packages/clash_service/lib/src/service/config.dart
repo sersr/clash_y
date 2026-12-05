@@ -23,7 +23,7 @@ const clashNativeBinDirRelativePath = 'build/bin';
 /// (`packages/clash_core/core/internal/clashsvc/clashService.go`) 保持一致。
 ///
 /// `ClashService.updateDesktopServiceIfOutdated` 用它判断是否需要重装服务。
-const version = '0.0.2';
+const version = '0.0.3';
 
 /// 桌面服务控制 API 的 IPC 端点，与 Go 服务端的监听地址一致。
 String get clashSocket {

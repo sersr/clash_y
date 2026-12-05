@@ -60,6 +60,15 @@ mixin StorageMixinHive on StorageMixin {
   }
 }
 
+
+/// [val] 使用方式：
+/// 由于 Global 中是弱引用，如果其他地方没有强引用的话，这个对象那个就会被释放，
+/// 重新获取的的话，之前的监听就没办法生效了，推荐使用方式：
+/// 
+/// 1. 如果要使用 [val].[Listenable.addListener] 需要直接创建引用：
+///   final value = Enum.val;
+/// 
+/// 2. 可以使用[AlScope] 这种方式，可以载入到管理器中，也会有强引用
 mixin StorageEnum<D> on Enum {
   StorageMixin get target;
 

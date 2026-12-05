@@ -238,9 +238,15 @@ private struct ClashClient {
         }
     }
 
+    /// 改 mode 走服务端：它在内核上就地切模式，并把新值放进状态流，App 收到后
+    /// 会同步自己的设置，下次 reload 才不会把这里的选择冲掉。
     func selectMode(_ mode: String) -> Bool {
         guard let body = jsonBody(["mode": mode]),
-            let response = request(method: "PATCH", path: "/configs", body: body)
+            let response = serviceRequest(
+                method: "POST",
+                path: "/clash/mode",
+                body: body
+            )
         else {
             fputs("Failed to change Clash mode to \(mode)\n", stderr)
             return false

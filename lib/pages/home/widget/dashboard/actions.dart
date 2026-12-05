@@ -14,8 +14,33 @@ class DashboardAction extends StatefulWidget {
   State<DashboardAction> createState() => _DashboardActionState();
 }
 
-class _DashboardActionState extends State<DashboardAction> {
+class _DashboardActionState extends State<DashboardAction>
+    with SingleTickerProviderStateMixin {
   late final ClashController controller = getType();
+  late TabController tabController;
+
+  // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.addListener 的话，
+  // 对象被回收后监听就挂在了一个再也拿不到的对象上（见 StorageEnum 的注释）。
+  late final mode = SettingsHive.mode.val;
+
+  @override
+  void initState() {
+    tabController = .new(length: SettingMode.values.length, vsync: this);
+    mode.addListener(updateTabController);
+    super.initState();
+  }
+
+  void updateTabController() {
+    tabController.animateTo(mode.value.index);
+  }
+
+  @override
+  void dispose() {
+    tabController.dispose();
+    mode.removeListener(updateTabController);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final clashTunEnabled = buildAction(
@@ -26,47 +51,44 @@ class _DashboardActionState extends State<DashboardAction> {
     final vpnStatusW = buildStatus(() => controller.isRunning);
 
     final mode = () {
-      final mode = SettingsHive.mode.value;
-      return DefaultTabController(
-        length: SettingMode.values.length,
-        initialIndex: mode.index,
-        child: SizedBox(
-          width: double.infinity,
-          child: AxisTabBar(
-            isScrollable: true,
-            indicatorWeight: 2,
-            dividerHeight: 0,
-            axis: .vertical,
-            tabAlignment: .center,
-            labelPadding: .symmetric(vertical: 2),
-            indicator: ShapeDecoration(
-              shape: RoundedSuperellipseBorder(borderRadius: .circular(20)),
-              color: Colors.blue,
-            ),
-            labelStyle: .new(
-              color: Colors.white,
-              fontSize: 14.sp,
-              fontWeight: .w500,
-            ),
-            unselectedLabelStyle: .new(
-              color: Color(0xFF333333),
-              fontSize: 14,
-              fontWeight: .w500,
-            ),
-            overlayColor: WidgetStatePropertyAll(Colors.transparent),
-            indicatorSize: .tab,
-            tabs: [
-              for (var item in SettingMode.values)
-                SizedBox(
-                  width: double.infinity,
-                  child: Text(item.showName, textAlign: .center),
-                ),
-            ],
-            onTap: (index) {
-              SettingsHive.mode.value =
-                  SettingMode.values[index % SettingMode.values.length];
-            },
+      return SizedBox(
+        width: double.infinity,
+        child: AxisTabBar(
+          controller: tabController,
+          isScrollable: true,
+          indicatorWeight: 2,
+          dividerHeight: 0,
+          axis: .vertical,
+          tabAlignment: .center,
+          labelPadding: .symmetric(vertical: 2),
+          indicator: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(borderRadius: .circular(20)),
+            color: Colors.blue,
           ),
+          labelStyle: .new(
+            color: Colors.white,
+            fontSize: 14.sp,
+            fontWeight: .w500,
+          ),
+          unselectedLabelStyle: .new(
+            color: Color(0xFF333333),
+            fontSize: 14,
+            fontWeight: .w500,
+          ),
+          overlayColor: WidgetStatePropertyAll(Colors.transparent),
+          indicatorSize: .tab,
+          tabs: [
+            for (var item in SettingMode.values)
+              SizedBox(
+                width: double.infinity,
+                child: Text(item.showName, textAlign: .center),
+              ),
+          ],
+          onTap: (index) {
+            controller.clashEvent.updateMode(
+              SettingMode.values[index % SettingMode.values.length],
+            );
+          },
         ),
       );
     }.cs;

@@ -1,6 +1,8 @@
+import 'package:clashy/event/clash_event.dart';
 import 'package:clashy/pages/home/widget/setting_item.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClashSettings extends StatefulWidget {
@@ -46,7 +48,8 @@ class _ClashSettingsState extends State<ClashSettings> {
               return Text(e.showName);
             }).toList(),
             onTap: (value) {
-              SettingsHive.mode.value = SettingMode.fromJson(value);
+              final controller = getType<ClashEvent>();
+              controller.updateMode(SettingMode.fromJson(value));
             },
           ),
         ),
