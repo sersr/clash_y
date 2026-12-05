@@ -89,6 +89,31 @@ abstract final class AndroidVpnService {
     ], description: 'start the core');
   }
 
+  /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
+  ///
+  /// This is 「只开代理」: the core applies `config.yaml` so `mixed-port` (and the
+  /// other inbound listeners) come up, while no TUN is established. Callers have
+  /// to point their client at that port themselves. No VPN consent is involved.
+  static Future<bool> startProxy(
+    String configDir, {
+    String? profileName,
+    String? controllerSocketPath,
+  }) {
+    if (!isSupported) return Future<bool>.value(false);
+
+    final directory = configDir.trim();
+    if (directory.isEmpty) {
+      _log('Refusing to start the proxy: the configuration directory is empty');
+      return Future<bool>.value(false);
+    }
+
+    return _command('startProxy', <Object?>[
+      directory,
+      profileName ?? '',
+      controllerSocketPath ?? '',
+    ], description: 'start the proxy');
+  }
+
   /// Restarts mihomo with the current configuration while preserving whether
   /// the VPN interface is active.
   static Future<bool> reloadConfig(
@@ -333,6 +358,12 @@ void _bridgeIsolate(List<SendPort> ports) {
           );
         case 'startCore':
           await api.startCore(
+            arguments[0] as String,
+            arguments[1] as String,
+            arguments[2] as String,
+          );
+        case 'startProxy':
+          await api.startProxy(
             arguments[0] as String,
             arguments[1] as String,
             arguments[2] as String,

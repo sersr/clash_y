@@ -84,6 +84,8 @@ abstract class VpnApiForNativeInterop {
 
   void startCore(String configDir, String profileName, String controllerSocket);
 
+  void startProxy(String configDir, String profileName, String controllerSocket);
+
   void reloadConfig(String configDir, String profileName, String controllerSocket);
 
   void updateProfile(String profileName, String controllerSocket);
@@ -182,6 +184,30 @@ class VpnApi {
       return _nativeInteropApi.startCore(configDir, profileName, controllerSocket);
     }
     final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.startCore$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[configDir, profileName, controllerSocket]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
+  ///
+  /// This is the "proxy on, VPN off" switch for devices where the client can be
+  /// pointed at mixed-port itself. No VPN consent is involved.
+  Future<void> startProxy(String configDir, String profileName, String controllerSocket) async {
+    if (_nativeInteropApi != null) {
+      return _nativeInteropApi.startProxy(configDir, profileName, controllerSocket);
+    }
+    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.startProxy$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

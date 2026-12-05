@@ -116,6 +116,7 @@ class _ClashSettingsState extends State<ClashSettings> {
     });
 
     final body = ListView(
+      padding: .zero,
       children: [
         SettingDecoration(
           child: Column(

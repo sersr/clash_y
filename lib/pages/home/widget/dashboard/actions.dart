@@ -25,7 +25,11 @@ class _DashboardActionState extends State<DashboardAction>
 
   @override
   void initState() {
-    tabController = .new(length: SettingMode.values.length, vsync: this);
+    tabController = .new(
+      length: SettingMode.values.length,
+      initialIndex: mode.value.index,
+      vsync: this,
+    );
     mode.addListener(updateTabController);
     super.initState();
   }

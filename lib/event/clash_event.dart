@@ -29,10 +29,10 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   ]);
 
   void updateMode(SettingMode mode) {
-    if (SettingsHive.mode.value != mode) {
-      SettingsHive.mode.value = mode;
-      reloadCurrentConfig();
-    }
+    if (SettingsHive.mode.value == mode) return;
+    SettingsHive.mode.value = mode;
+    // 模式是点一下就期待生效的，不放进合并窗口。
+    unawaited(applyConfig(immediate: true));
   }
 
   Timer? _refreshIp;
@@ -40,7 +40,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   AppLifecycleListener? _applifecle;
   @override
   void nopInit() {
-    _listenable.addListener(reloadCurrentConfig);
+    _listenable.addListener(scheduleApply);
     _createTimer();
     _applifecle = .new(
       onHide: () {
@@ -64,7 +64,9 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
 
   @override
   void nopDispose() {
-    _listenable.removeListener(reloadCurrentConfig);
+    _listenable.removeListener(scheduleApply);
+    _applyTimer?.cancel();
+    _applyTimer = null;
     _applifecle?.dispose();
     _applifecle = null;
     _refreshIp?.cancel();
@@ -77,7 +79,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   Future<void> updateConfig(Profile profile) async {
     try {
       await syncConfigDotYaml(profile);
-      await reloadCurrentConfig();
+      await applyConfig(immediate: true);
     } catch (e) {
       Log.i(e);
     }
@@ -100,47 +102,106 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     return BaseConfig.currentProfileData.value.toClashProfile(path);
   }.mount(this);
 
-  final _curentProfileQueue = TaskQueue();
-  Timer? _currentProfileTimer;
-  FutureOr<void> reloadCurrentConfig() async {
-    if (_currentProfileTimer case var t? when t.isActive) return;
-    _currentProfileTimer = Timer(const Duration(seconds: 2), () {
-      _curentProfileQueue.runOne(_reloadCurrentConfig);
+  /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。
+  ///
+  /// 每次调用都会重置计时，所以最后那一下改动一定落到内核上（旧版用
+  /// `if (timer.isActive) return` 丢掉过后续改动）。
+  void scheduleApply() {
+    _applyTimer?.cancel();
+    _applyTimer = Timer(applyDelay, () => unawaited(applyConfig(immediate: true)));
+  }
+
+  static const applyDelay = Duration(milliseconds: 400);
+
+  Timer? _applyTimer;
+  Future<void>? _applying;
+  bool _applyAgain = false;
+
+  /// 把 App 的设置落到 config.yaml，并让运行中的内核按它重建。
+  ///
+  /// 平台差异全部收在这里，调用方只说「配置变了」：
+  /// - 桌面：把模式交给服务端后就地重载；
+  /// - Android：先写 config.yaml（它是移动端重启后的唯一依据），TUN 在跑时只能
+  ///   热重载（重建会连带撤掉 TUN），否则走 VPN 服务重建；
+  /// - iOS：让内核直接读 config.yaml。
+  ///
+  /// 同一时刻只跑一轮：执行期间再来的请求会在本轮结束后按最新设置补跑，不会并发
+  /// 写文件，也不会丢改动。
+  Future<void> applyConfig({bool immediate = false}) {
+    if (!immediate) {
+      scheduleApply();
+      return _applying ?? Future<void>.value();
+    }
+
+    _applyTimer?.cancel();
+    if (_applying case var running?) {
+      // 这一轮用的还是旧设置，等它结束再按最新值跑一次。
+      _applyAgain = true;
+      return running;
+    }
+
+    final future = _applying = _applyOnce();
+    return future.whenComplete(() {
+      _applying = null;
+      if (_applyAgain) {
+        _applyAgain = false;
+        unawaited(applyConfig(immediate: true));
+      }
     });
   }
 
-  Future<void> _reloadCurrentConfig() async {
+  Future<void> _applyOnce() async {
     try {
       final profile = await currentClashProfile();
-
-      if (io.Platform.isAndroid && !await ClashService.isVpnActive()) {
-        final accepted = await ClashService.reloadCoreConfig(
-          profile,
-          controllerSocketPath: unixSocketPath,
-        );
-        if (!accepted) {
-          Log.e('failed to request Android core configuration reload');
-        }
-        return;
-      }
-
-      if (io.Platform.isMacOS || io.Platform.isLinux || io.Platform.isWindows) {
-        // 把自己当前的模式先交给服务端。服务端记着这份值，重载完会按它纠正
-        // config.yaml 里的旧 mode；否则 App 里改的模式会被服务端的旧值盖回去。
-        await ClashService.setMode(SettingsHive.mode.value.name);
-        final response = await ClashService.reloadClashConfig();
-        if (!response.success) {
-          Log.e('reload Clash config failed: ${response.data}');
-          return;
-        }
-        Log.i(response.data);
-        return;
-      }
-
-      await clashApi.updateConfigPath(configYaml.path);
+      await _writeSettings();
+      await _reloadEngine(profile);
     } catch (e) {
-      Log.e('reload Clash config failed: $e');
+      Log.e('apply Clash config failed: $e');
     }
+  }
+
+  /// 把设置写进 config.yaml。移动端的服务端只认这个文件：重启内核、冷启动都
+  /// 按它来，不写的话改了设置也只在这一轮内存里生效。
+  Future<void> _writeSettings() async {
+    if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
+    await syncConfigDotYaml(BaseConfig.currentProfileData.value);
+  }
+
+  Future<void> _reloadEngine(ClashProfile profile) async {
+    if (io.Platform.isMacOS || io.Platform.isLinux || io.Platform.isWindows) {
+      // 先把 App 当前的模式交给服务端：它记着这份值，重载完会按它纠正
+      // config.yaml 里的旧 mode，否则 App 里改的模式会被服务端的旧值盖回去。
+      await ClashService.setMode(SettingsHive.mode.value.name);
+      final response = await ClashService.reloadClashConfig();
+      if (!response.success) {
+        Log.e('reload Clash config failed: ${response.data}');
+        return;
+      }
+      Log.i(response.data);
+      return;
+    }
+
+    // 移动端的内核也在 cs.sock 后面，模式先就地切过去，用户不必等重载完成。
+    await ClashService.setMode(SettingsHive.mode.value.name);
+
+    if (io.Platform.isAndroid) {
+      // TUN 在跑时只能热重载：重走一遍 VpnService 会撤掉 TUN，用户会看到 VPN
+      // 断开。端口或规则的变化照样由 mihomo 自己加载。
+      if (await ClashService.isVpnActive()) {
+        await clashApi.updateConfigPath(configYaml.path);
+        return;
+      }
+      final accepted = await ClashService.reloadCoreConfig(
+        profile,
+        controllerSocketPath: unixSocketPath,
+      );
+      if (!accepted) {
+        Log.e('failed to request Android core configuration reload');
+      }
+      return;
+    }
+
+    await clashApi.updateConfigPath(configYaml.path);
   }
 
   File getFile(String url) {

@@ -168,6 +168,13 @@ interface VpnApi {
    */
   fun startCore(configDir: String, profileName: String, controllerSocket: String)
   /**
+   * Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
+   *
+   * This is the "proxy on, VPN off" switch for devices where the client can be
+   * pointed at mixed-port itself. No VPN consent is involved.
+   */
+  fun startProxy(configDir: String, profileName: String, controllerSocket: String)
+  /**
    * Restarts mihomo with the current configuration while preserving whether
    * the VPN interface is active.
    */
@@ -330,6 +337,16 @@ class VpnApiRegistrar private constructor(private val engineKey: Long) {
     val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "VpnApi has not been registered.")
     try {
       pigeonVar_api.startCore(configDir, profileName, controllerSocket)
+    } catch (e: FlutterError) {
+      throw FlutterError(e.code, e.message, VpnApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
+  fun startProxy(configDir: String, profileName: String, controllerSocket: String) {
+    val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "VpnApi has not been registered.")
+    try {
+      pigeonVar_api.startProxy(configDir, profileName, controllerSocket)
     } catch (e: FlutterError) {
       throw FlutterError(e.code, e.message, VpnApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
         stackTrace = e.stackTrace

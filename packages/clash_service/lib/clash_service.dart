@@ -239,6 +239,20 @@ abstract final class ClashService {
       // iOS 的 core 只能跟隧道一起活，没有 core-only 阶段。
       return IOSVpnService.start(profile);
     }
+
+    if (Platform.isAndroid) {
+      // Android 的「开代理」命令在 `:vpn` 进程里一次把内核和代理（或 TUN）
+      // 建起来。先走 startCore 只会把内核起两遍，中间还会把入站端口关掉。
+      return startVpn(
+        profile,
+        allowList: allowList,
+        tun: tun,
+        allowedApplications: allowedApplications,
+        disallowedApplications: disallowedApplications,
+        controllerSocketPath: controllerSocketPath,
+      );
+    }
+
     final coreReady = await startCore(
       profile,
       controllerSocketPath: controllerSocketPath,
@@ -270,28 +284,35 @@ abstract final class ClashService {
     List<String> disallowedApplications = const [],
     required String controllerSocketPath,
   }) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      if (!tun) {
-        Log.w('proxy-only start is not supported on mobile; TUN stays on');
-      }
+    // iOS 的 core 只能跟隧道一起活，没有「只开端口」的形态。
+    if (Platform.isIOS && !tun) {
+      Log.w('proxy-only start is not supported on iOS; TUN stays on');
     }
 
     if (Platform.isAndroid) {
-      final requested = await android.AndroidVpnService.start(
-        profile.configDir,
-        profileName: profile.name,
-        controllerSocketPath: controllerSocketPath,
-        allowList: allowList,
-        allowedApplications: allowedApplications,
-        disallowedApplications: disallowedApplications,
-      );
+      // tun=false：只开代理。core 按 config.yaml 拉起 mixed-port 等入站端口，
+      // 不建 TUN、不走 VPN 授权；客户端自己把代理指到这个端口。
+      final requested = tun
+          ? await android.AndroidVpnService.start(
+              profile.configDir,
+              profileName: profile.name,
+              controllerSocketPath: controllerSocketPath,
+              allowList: allowList,
+              allowedApplications: allowedApplications,
+              disallowedApplications: disallowedApplications,
+            )
+          : await android.AndroidVpnService.startProxy(
+              profile.configDir,
+              profileName: profile.name,
+              controllerSocketPath: controllerSocketPath,
+            );
       if (!requested) return false;
       // Android establishes the TUN inside the `:vpn` process after the intent
       // returns, and cs.sock only appears once the core (and the TUN) are up.
       // Wait for the socket first so the status below is answered by the core
-      // that is actually running, then confirm the tunnel itself.
+      // that is actually running, then confirm the state that was asked for.
       if (!await waitForService()) return false;
-      return _waitForVpnState(true);
+      return tun ? _waitForVpnState(true) : _waitForProxyState(true);
     }
 
     if (Platform.isIOS) {
@@ -364,6 +385,22 @@ abstract final class ClashService {
   /// process, so the state read right after the intent still belongs to the
   /// previous session. Callers that flip a switch would otherwise show the old
   /// value for a few seconds.
+  /// Which proxy state the platform reports. Waits until it reports [active].
+  ///
+  /// 只开代理时 core 先交出 socket、再 ApplyConfig 拉起端口，读早了会拿到
+  /// 「还没开」，开关就会自己弹回去。
+  static Future<bool> _waitForProxyState(
+    bool active, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (await isProxyActive() == active) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return false;
+  }
+
   static Future<bool> _waitForVpnState(
     bool active, {
     Duration timeout = const Duration(seconds: 5),
@@ -388,9 +425,11 @@ abstract final class ClashService {
   /// 把路由模式交给服务端。桌面端的服务会就地生效并记进状态文件——App 关闭
   /// 期间托盘改的模式就是这么存下来的，下次起内核 App 靠状态流先对齐它。
   ///
-  /// 移动端没有这个接口，返回 `false`，mode 仍由配置重载生效。
+  /// Android 的 core 也在 cs.sock 后面，走同一个接口：就地切换，不重启内核；
+  /// 重载（含订阅刷新）之后由服务端重放这次选择，config.yaml 里的旧值不会盖回来。
+  /// iOS 的隧道没有控制 socket，返回 `false`，mode 只能随配置重载生效。
   static Future<bool> setMode(String mode) async {
-    if (!_isDesktop) return false;
+    if (Platform.isIOS) return false;
     try {
       final response = await ClashServiceApi.setMode(mode);
       if (!response.success) {

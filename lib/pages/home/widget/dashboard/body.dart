@@ -38,32 +38,58 @@ class _DashboardBodyState extends State<DashboardBody> {
 
     Widget body = ColoredBox(
       color: const Color.fromARGB(255, 253, 253, 253),
-      child: NestedScrollViewPlus(
-        pushPinnedHeaderSlivers: true,
-        headerSliverBuilder: (context, innerBoxIsScrolled) {
-          return [
-            PinnedHeaderSliver(
-              child: ColoredBox(
-                color: Colors.white,
-                child: SafeArea(bottom: false, child: const SizedBox()),
-              ),
+      child: Column(
+        children: [
+          ColoredBox(
+            color: Colors.white,
+            child: SafeArea(bottom: false, child: const SizedBox()),
+          ),
+          DashboardAction(),
+          if (hasData) tabbar,
+          Expanded(
+            child: Container(
+              color: Color(0xFFf0f0f0),
+              child: !hasData
+                  ? const SizedBox()
+                  : TabBarView(
+                      children: [
+                        for (var item in proxies) ProxiesGroup(proxyItem: item),
+                      ],
+                    ),
             ),
-            SliverToBoxAdapter(child: DashboardAction()),
-            if (hasData) PinnedHeaderSliver(child: tabbar),
-          ];
-        },
-        body: Container(
-          color: Color(0xFFf0f0f0),
-          child: !hasData
-              ? const SizedBox()
-              : TabBarView(
-                  children: [
-                    for (var item in proxies) ProxiesGroup(proxyItem: item),
-                  ],
-                ),
-        ),
+          ),
+        ],
       ),
     );
+
+    // Widget body = ColoredBox(
+    //   color: const Color.fromARGB(255, 253, 253, 253),
+    //   child: NestedScrollViewPlus(
+    //     pushPinnedHeaderSlivers: true,
+    //     headerSliverBuilder: (context, innerBoxIsScrolled) {
+    //       return [
+    //         PinnedHeaderSliver(
+    //           child: ColoredBox(
+    //             color: Colors.white,
+    //             child: SafeArea(bottom: false, child: const SizedBox()),
+    //           ),
+    //         ),
+    //         SliverToBoxAdapter(child: DashboardAction()),
+    //         if (hasData) PinnedHeaderSliver(child: tabbar),
+    //       ];
+    //     },
+    //     body: Container(
+    //       color: Color(0xFFf0f0f0),
+    //       child: !hasData
+    //           ? const SizedBox()
+    //           : TabBarView(
+    //               children: [
+    //                 for (var item in proxies) ProxiesGroup(proxyItem: item),
+    //               ],
+    //             ),
+    //     ),
+    //   ),
+    // );
 
     body = DefaultTabController(
       length: proxies.isEmpty ? 1 : proxies.length,
@@ -71,6 +97,9 @@ class _DashboardBodyState extends State<DashboardBody> {
     );
 
     return RefreshIndicator(
+      notificationPredicate: (notification) {
+        return notification.depth <= 1;
+      },
       onRefresh: () async {
         clashMainNotifier.clashEvent.ipInfo.markDirty();
         await [

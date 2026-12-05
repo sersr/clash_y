@@ -841,6 +841,56 @@ extension VpnApiRegistrar$$Methods on VpnApiRegistrar {
     ).check();
   }
 
+  static final _id_startProxy = VpnApiRegistrar._class.instanceMethodId(
+    r'startProxy',
+    r'(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V',
+  );
+
+  static final _startProxy =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JThrowablePtr Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+                jni$_.VarArgs<
+                  (
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                    jni$_.Pointer<jni$_.Void>,
+                  )
+                >,
+              )
+            >
+          >('globalEnv_CallVoidMethod')
+          .asFunction<
+            jni$_.JThrowablePtr Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.Pointer<jni$_.Void>,
+            )
+          >();
+
+  /// from: `public fun startProxy(configDir: kotlin.String, profileName: kotlin.String, controllerSocket: kotlin.String): kotlin.Unit`
+  void startProxy(
+    jni$_.JString string,
+    jni$_.JString string1,
+    jni$_.JString string2,
+  ) {
+    final _$$selfRef = reference;
+    final _$string = string.reference;
+    final _$string1 = string1.reference;
+    final _$string2 = string2.reference;
+    _startProxy(
+      _$$selfRef.pointer,
+      _id_startProxy.pointer,
+      _$string.pointer,
+      _$string1.pointer,
+      _$string2.pointer,
+    ).check();
+  }
+
   static final _id_reloadConfig = VpnApiRegistrar._class.instanceMethodId(
     r'reloadConfig',
     r'(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V',

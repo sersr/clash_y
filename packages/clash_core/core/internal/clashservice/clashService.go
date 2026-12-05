@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/config"
@@ -2137,25 +2138,32 @@ type Server struct {
 // mobile tunnel process. vpnActive reports whether the platform tunnel is up
 // right now; it may be nil, in which case the VPN status falls back to "not
 // active" rather than the previous constant true.
-func ServeTunnel(configDir string, apply func(configDir string) error, vpnActive func() bool) (*Server, error) {
+func ServeTunnel(
+	configDir string,
+	apply func(configDir string) error,
+	proxyActive func() bool,
+	vpnActive func() bool,
+) (*Server, error) {
 	if configDir == "" {
 		return nil, errors.New("config dir is empty")
 	}
 
 	s := &Server{dir: configDir}
 
-	s.scheduler = profilescheduler.New(configDir, logf, func() error { return apply(configDir) })
-	s.scheduler.Start()
-
 	host := &tunnelHost{
-		dir:       configDir,
-		apply:     apply,
-		vpnActive: vpnActive,
+		dir:         configDir,
+		apply:       apply,
+		proxyActive: proxyActive,
+		vpnActive:   vpnActive,
 		profiles: ProfileHooks{
 			Dir:   func(*http.Request) string { return configDir },
 			Apply: apply,
 		},
 	}
+	// 订阅刷新与 App 的 reload 走同一条 apply：都在应用配置之后重放 App 选的
+	// 模式，免得 config.yaml 里的旧值把运行中的选择顶回去。
+	s.scheduler = profilescheduler.New(configDir, logf, host.applyConfig)
+	s.scheduler.Start()
 	handle := func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == EventsPath {
 			ServeEvents(w, r, host, logf)
@@ -2219,13 +2227,22 @@ type tunnelHost struct {
 	apply    func(configDir string) error
 	profiles ProfileHooks
 
-	// vpnActive reports whether the platform tunnel is actually up. The socket
-	// outlives the tunnel when the proxy is turned off but the core keeps
-	// running, so "the socket answers" alone cannot answer this.
-	vpnActive func() bool
+	// proxyActive reports whether an inbound listener (mixed-port and friends) is
+	// up; vpnActive reports whether the platform tunnel is up. The socket
+	// outlives both when the proxy is turned off but the core keeps running, so
+	// "the socket answers" alone cannot answer either. A core that only listens
+	// on a port is proxy=on, vpn=off.
+	proxyActive func() bool
+	vpnActive   func() bool
+
+	// modeOverride is the mode the app asked for through SetMode. The core
+	// re-reads config.yaml on every apply, which carries the mode the file
+	// declared; replaying the override afterwards keeps the app's choice from
+	// being overwritten by a subscription refresh.
+	modeOverride atomic.Value
 }
 
-func (h *tunnelHost) Version() string { return "" }
+func (h *tunnelHost) Version() string { return serviceVersion }
 
 func (h *tunnelHost) Runtime() map[string]string {
 	dir := ""
@@ -2247,22 +2264,71 @@ func (h *tunnelHost) Env() map[string]string {
 	return env
 }
 
-func (h *tunnelHost) Memory() any { return nil }
+func (h *tunnelHost) Memory() any { return memorySnapshot() }
 
-// Status: the tunnel process answers 代理/TUN 两列。移动端没有「只有端口」的
-// 形态：stopTun 会把入站监听和 TUN 一起关掉，所以两列始终相同。
+// Status: the tunnel process answers 代理/TUN 两列。两列独立：startTun(fd<=0)
+// 只开入站端口（proxy=true, vpn=false），fd>0 两者都为 true，stopTun 一起清零；
+// 没有 proxy 回调时回落成 vpn，兼容只报告 VPN 的旧调用方。
 func (h *tunnelHost) Status() (bool, bool) {
 	vpn := h.vpnActive != nil && h.vpnActive()
-	return vpn, vpn
+	proxy := vpn
+	if h.proxyActive != nil {
+		proxy = h.proxyActive()
+	}
+	return proxy, vpn
 }
 
 func (h *tunnelHost) CoreStarted() bool { return true }
 
 // Mode 与桌面端同源：移动端的 core 也跑在隧道进程里。
-func (h *tunnelHost) Mode() string { return tunnel.Mode().String() }
+//
+// core 还没把配置应用上来时 tunnel.Mode() 报的是包的默认值 rule，直接透出去
+// 会让 App 把用户选的 direct/global 同步成 rule。所以只在代理或 TUN 真的在跑
+// 时回答内核的值；都不在跑时回答 App 最近一次 SetMode 的选择，没设过就留空，
+// 由 App 那边保持自己的设置。
+func (h *tunnelHost) Mode() string {
+	proxy := h.proxyActive != nil && h.proxyActive()
+	vpn := h.vpnActive != nil && h.vpnActive()
+	if proxy || vpn {
+		return tunnel.Mode().String()
+	}
+	// 代理没开时内核可能还没应用配置，报它没有意义；这时只回答 App 最近一次
+	// 明确设过的值，没设过就留空。
+	name, _ := h.modeOverride.Load().(string)
+	return name
+}
 
-func (h *tunnelHost) SetMode(any) *Response {
-	return Error("the mode is changed by the app, not by this API")
+// SetMode 就地切换移动端内核的路由模式，与桌面端同一套语义：不重启内核，
+// 只改路由策略；关掉代理时也照样记下，下次起内核按它对齐。
+func (h *tunnelHost) SetMode(body any) *Response {
+	fields, ok := body.(map[string]any)
+	if !ok {
+		return Error("invalid body")
+	}
+	name, _ := fields["mode"].(string)
+	if name == "" {
+		return Error("mode is required")
+	}
+	mode, ok := tunnel.ModeMapping[strings.ToLower(name)]
+	if !ok {
+		return Error("invalid mode: " + name)
+	}
+
+	h.modeOverride.Store(mode.String())
+	tunnel.SetMode(mode)
+	return OK(nil)
+}
+
+// applyModeOverride 在重载配置之后重放 App 选的模式：apply 会按 config.yaml
+// 重建内核，文件里的 mode 会盖掉运行中的选择，这里补回来。
+func (h *tunnelHost) applyModeOverride() {
+	name, _ := h.modeOverride.Load().(string)
+	if name == "" {
+		return
+	}
+	if mode, ok := tunnel.ModeMapping[strings.ToLower(name)]; ok {
+		tunnel.SetMode(mode)
+	}
 }
 
 func (h *tunnelHost) Start(any, bool) *Response {
@@ -2280,10 +2346,19 @@ func (h *tunnelHost) StopVPN() *Response {
 // Reload re-reads config.yaml into the running core, the same hot apply a
 // subscription refresh uses.
 func (h *tunnelHost) Reload() *Response {
-	if err := h.apply(h.dir); err != nil {
+	if err := h.applyConfig(); err != nil {
 		return Error(err.Error())
 	}
 	return OK(nil)
+}
+
+// applyConfig re-reads config.yaml and replays the mode the app chose.
+func (h *tunnelHost) applyConfig() error {
+	err := h.apply(h.dir)
+	if err == nil {
+		h.applyModeOverride()
+	}
+	return err
 }
 
 func (h *tunnelHost) Stop() *Response {

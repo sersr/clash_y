@@ -38,7 +38,9 @@ enum SettingsHive<T> with StorageEnum<T> {
       case .ipv6:
         return .base(true);
       case .logLevel:
-        return .new(ClashLogLevel.fromJson, ClashLogLevel.info);
+        // 默认 error：debug/info 级别下单次启动能刷上万条 logcat，写入是同步
+        // IPC，会把「打开代理」拖慢好几秒。
+        return .new(ClashLogLevel.fromJson, ClashLogLevel.error);
       case .tunEnabled:
         return .base(true);
       case .tunStack:

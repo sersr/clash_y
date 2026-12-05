@@ -115,6 +115,14 @@ class ClashServiceAndroidPlugin : FlutterPlugin, ActivityAware, VpnApi {
         VpnCommands.startCore(requireContext(), configDir, profileName, controllerSocket)
     }
 
+    override fun startProxy(
+        configDir: String,
+        profileName: String,
+        controllerSocket: String,
+    ) {
+        VpnCommands.startProxy(requireContext(), configDir, profileName, controllerSocket)
+    }
+
     override fun reloadConfig(
         configDir: String,
         profileName: String,

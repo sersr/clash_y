@@ -24,6 +24,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -35,12 +36,23 @@ var (
 	androidProtectorEnabled bool
 	androidProtectorOnce    sync.Once
 	androidCoreLogOnce      sync.Once
+	// coreLogEnabled 只在 debug 构建打开：release 里把内核日志镜像到 logcat
+	// 只是白费同步 IPC，日志量大时还会拖慢启动。
+	coreLogEnabled atomic.Bool
 )
+
+//export Java_io_aote_vpnService_ClashCore_setCoreLogEnabled
+func Java_io_aote_vpnService_ClashCore_setCoreLogEnabled(env *C.JNIEnv, thiz C.jobject, enabled C.jboolean) {
+	coreLogEnabled.Store(enabled == C.JNI_TRUE)
+}
 
 // enableAndroidCoreLog mirrors mihomo's event stream into Android logcat. The
 // core normally writes to stdout, which is not surfaced by every Android app
 // process, making VPN connection failures impossible to diagnose on-device.
 func enableAndroidCoreLog() {
+	if !coreLogEnabled.Load() {
+		return
+	}
 	androidCoreLogOnce.Do(func() {
 		subscription := clashLog.Subscribe()
 		go func() {
@@ -100,8 +112,29 @@ func jniError(env *C.JNIEnv, message string) C.jstring {
 	return jniStringResult(env, C.CString(message))
 }
 
+// ClashCore.start 起内核但不开代理：控制器 API 可用，入站端口不监听、TUN 不装。
+// 开代理（只开端口或连 TUN）走 startProxy/startTun。
+//
 //export Java_io_aote_vpnService_ClashCore_start
 func Java_io_aote_vpnService_ClashCore_start(env *C.JNIEnv, thiz C.jobject, configDir C.jstring) C.jstring {
+	if configDir == C.jstring(0) {
+		return jniError(env, "configDir is empty")
+	}
+
+	cConfigDir := C.clash_jni_get_string(env, configDir)
+	if cConfigDir == nil {
+		return jniError(env, "configDir is not valid UTF-8")
+	}
+	defer C.clash_jni_release_string(env, configDir, cConfigDir)
+
+	return jniStringResult(env, start(cConfigDir))
+}
+
+// ClashCore.startProxy 只开代理：按 config.yaml 拉起 mixed-port 等入站端口，
+// 不建立 VpnService 的 TUN。客户端要自己把代理指到这个端口。
+//
+//export Java_io_aote_vpnService_ClashCore_startProxy
+func Java_io_aote_vpnService_ClashCore_startProxy(env *C.JNIEnv, thiz C.jobject, configDir C.jstring) C.jstring {
 	if configDir == C.jstring(0) {
 		return jniError(env, "configDir is empty")
 	}

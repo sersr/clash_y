@@ -213,14 +213,14 @@ class ClashController with NopLifecycle, AlScopeManager {
 
   final _queue = TaskQueue();
   Future<void> start() async {
-    await _initialization;
-
     final task = loading.load(() => _queue.run(_start))..whenComplete(_loop);
     await task;
   }
 
   Future<void> _start() async {
     try {
+      await _initialization;
+
       // 只开端口不装 TUN 时不需要独占 VPN，也就不必因为别的 VPN 而拒绝启动。
       final tun = SettingsHive.tunEnabled.value;
       if (tun &&
@@ -357,19 +357,29 @@ class ClashController with NopLifecycle, AlScopeManager {
     }
   }
 
-  /// TUN 开关只有重启才会生效：reload 是拿上一次提交的 tun 状态重放配置。
-  /// 移动端没有「只有端口」的形态，开关不会改变行为，也就不必重启。
   /// App 里改模式时立刻告诉服务端：它记住这个值并在内核上就地切换，不用等
   /// 内核重启。之后任何一次重载也都会重新上报一次（见 ClashEvent 的重载），
   /// 所以即使这次请求失败，下一次重载也会把值补上。
   void _onModeChanged() {
-    if (!defaultTargetPlatform.isDesktop) return;
+    if (defaultTargetPlatform == TargetPlatform.iOS) return;
     unawaited(ClashService.setMode(SettingsHive.mode.value.name));
   }
 
+  /// TUN 开关的切换方式按平台走：
+  ///
+  /// - 桌面：只能重启，reload 是拿上一次提交的 tun 状态重放配置；
+  /// - Android：TUN 与「只开代理」是同一次启动的两种形态，重新走一遍开代理
+  ///   即可（服务端会撤掉或建立 TUN，入站端口始终保留）；
+  /// - iOS：core 只能跟隧道一起活，没有这个开关。
   void _onTunChanged() async {
-    if (!defaultTargetPlatform.isDesktop) return;
-    restart();
+    if (defaultTargetPlatform == TargetPlatform.iOS) return;
+    if (defaultTargetPlatform.isDesktop) {
+      restart();
+      return;
+    }
+    // 代理没开着时只记设置：下次开代理自然按新开关走，不必现在动服务。
+    if (!isRunning) return;
+    await start();
   }
 
   Iterable<String> get proxyKeys sync* {

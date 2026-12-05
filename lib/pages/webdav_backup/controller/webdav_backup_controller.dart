@@ -200,7 +200,7 @@ class WebDavBackupController with NopLifecycle {
     status.value = 'Restoring ZIP backup...';
     try {
       await _service.restoreArchive(file.path);
-      getType<ClashEvent>().reloadCurrentConfig();
+      unawaited(getType<ClashEvent>().applyConfig(immediate: true));
       status.value = 'ZIP backup restored.';
     } catch (error, stackTrace) {
       Log.e('Restore ZIP backup failed: $error\n$stackTrace');
@@ -218,7 +218,7 @@ class WebDavBackupController with NopLifecycle {
       await _persistSettings();
       final result = await _service.synchronize();
       if (result.restored) {
-        getType<ClashEvent>().reloadCurrentConfig();
+        unawaited(getType<ClashEvent>().applyConfig(immediate: true));
       }
       status.value = result.message;
     } catch (error, stackTrace) {

@@ -371,6 +371,29 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
   }
 
   @override
+  void startProxy(String configDir, String profileName, String controllerSocket) {
+    try {
+      if (_jniApi != null) {
+        final JString pigeonVar_arg_configDir = configDir.toJString();
+        final JString pigeonVar_arg_profileName = profileName.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        try {
+          _jniApi.startProxy(pigeonVar_arg_configDir, pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket);
+          return;
+        } finally {
+          pigeonVar_arg_configDir.release();
+          pigeonVar_arg_profileName.release();
+          pigeonVar_arg_controllerSocket.release();
+        }
+      } else {
+        throw Exception('No JNI or FFI api available');
+      }
+    } on JThrowable catch (e) {
+      throw _wrapJniException(e);
+    }
+  }
+
+  @override
   void reloadConfig(String configDir, String profileName, String controllerSocket) {
     try {
       if (_jniApi != null) {

@@ -6,6 +6,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- 开机后把上次开着的代理拉回来（系统重启会清掉进程与 sticky 标记） -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <application>
     <!-- 独立进程：VPN/内核只依赖 Kotlin + libclash.so，与 Flutter 主进程解耦。
@@ -24,5 +26,17 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="vpn" />
     </service>
+    <!-- 与 service 同进程：开机时只拉起 :vpn，不惊动 Flutter 主进程 -->
+    <receiver
+      android:name="io.aote.vpnService.BootReceiver"
+      android:enabled="true"
+      android:exported="true"
+      android:process=":vpn">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

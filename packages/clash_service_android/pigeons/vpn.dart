@@ -44,6 +44,16 @@ abstract class VpnApi {
     String controllerSocket,
   );
 
+  /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
+  ///
+  /// This is the "proxy on, VPN off" switch for devices where the client can be
+  /// pointed at mixed-port itself. No VPN consent is involved.
+  void startProxy(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  );
+
   /// Restarts mihomo with the current configuration while preserving whether
   /// the VPN interface is active.
   void reloadConfig(

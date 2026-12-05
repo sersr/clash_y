@@ -77,16 +77,20 @@ later, so callers that need its API wait for that socket.
 
 On Android, the core and VPN interface have separate lifecycles:
 
-- `startCore` starts mihomo without a TUN device, allowing the controller API
-  (including proxy queries) to work while the VPN switch is off.
+- `startCore` starts mihomo without a TUN device and without inbound listeners,
+  so the controller API (including proxy queries) works while the proxy itself
+  is off.
+- `startProxy` starts mihomo as a plain proxy: `config.yaml` is applied so
+  `mixed-port` and the other inbound listeners come up, no TUN is established,
+  and no VPN consent is needed. The client has to point itself at that port.
 - `start` establishes the VPN interface.
 - `stop` releases the VPN interface but leaves mihomo and its controller API
   running.
 - `close` stops both the VPN service and mihomo.
 
-`isVpnActive` reads the service's persisted VPN-interface state. The controller
-API reports whether mihomo is available; it cannot tell whether the VPN
-interface is active.
+Both switches are answered by the core over `cs.sock`: `/clash/vpn/status` is
+the TUN, `/clash/status` is "an inbound listener is up". A core that only
+listens on a port therefore reports proxy on and VPN off.
 
 Failures are reported through `debugPrint` with the `clash_service_android` tag
 rather than being swallowed, so `flutter run` and logcat show which step failed

@@ -54,7 +54,7 @@ class _ClashConnectionsState extends State<ClashConnections> {
 
     final search = TextField(
       controller: searchController,
-      style: .new(color: Color(0xFF333333), fontSize: 16.sp, fontWeight: .w500),
+      style: .new(color: Color(0xFF333333), fontSize: 15.sp, fontWeight: .w500),
       textAlignVertical: TextAlignVertical.center,
       decoration: .new(
         isCollapsed: true,
@@ -68,7 +68,7 @@ class _ClashConnectionsState extends State<ClashConnections> {
         enabledBorder: borderNone,
         focusedBorder: border,
         isDense: true,
-        contentPadding: .symmetric(vertical: 12.h, horizontal: 12.w),
+        contentPadding: .symmetric(vertical: 10, horizontal: 12),
         suffixIcon: Cs(
           () => searchController.al.value.text.isEmpty
               ? const SizedBox()

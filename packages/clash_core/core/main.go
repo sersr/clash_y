@@ -45,6 +45,7 @@ import (
 
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
+	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/hub/route"
@@ -62,6 +63,10 @@ import (
 // configFileName is the file mihomo reads from the -d home directory.
 const configFileName = profilerefresh.ConfigFileName
 
+// ruleGeneration 让「后台加载 rule-provider」的收尾能判断自己是否过期：期间
+// 又发生了一次启动、停止或配置热更新时，旧任务不能把规则表写回去。
+var ruleGeneration atomic.Int64
+
 var (
 	mu          sync.Mutex
 	started     bool
@@ -72,6 +77,12 @@ var (
 	// reporting true after stopTun, and a persisted file keeps reporting true
 	// after the process is killed.
 	tunAlive atomic.Bool
+
+	// proxyAlive mirrors "an inbound listener is up right now": true both when
+	// TUN carries the traffic and when only mixed-port is listening. The app's
+	// 「代理在跑」follows this, the VPN switch follows tunAlive, so a core that
+	// only listens on a port reports proxy on / VPN off.
+	proxyAlive atomic.Bool
 
 	// tunFd is the descriptor handed to sing-tun by startTun. It is closed again
 	// on stop/stopTun as a backstop: sing-tun does not reliably release a
@@ -122,6 +133,7 @@ func start(configDir *C.char) *C.char {
 	// 「起内核」不开代理：控制器 API 就绪即可，入站端口不监听、TUN 也不装。
 	// 开代理走 startTun()，关代理走 stopTun()。
 	clashservice.CloseInboundListeners()
+	proxyAlive.Store(false)
 	return nil
 }
 
@@ -196,12 +208,14 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	// Every error path below returns a message, which rolls this back.
 	if fd > 0 {
 		tunAlive.Store(true)
-		defer func() {
-			if ret != nil {
-				tunAlive.Store(false)
-			}
-		}()
 	}
+	// 任何一步失败都要把两条状态一起退回：入站端口和 TUN 是同一次启动建的。
+	defer func() {
+		if ret != nil {
+			tunAlive.Store(false)
+			proxyAlive.Store(false)
+		}
+	}()
 
 	enableEmbeddedConfigUpdates()
 	// Serve the profile API before anything slow (geodata, parse, TUN), so the
@@ -244,11 +258,26 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	// stacks can bind to the VpnService address and are not limited by hub's
 	// route/listener bookkeeping.
 	cfg.General.Tun.Enable = false
+	// rule-provider 的 rule-set 解析在 Android 上要 5 秒左右（20 个 provider），
+	// 启动时等它会把「打开代理」拖成好几秒。先按不含 rule-provider 的规则表
+	// 把内核拉起来，端口立刻可用，再在后台 Initial 完把规则补回去。
+	deferredRuleProviders := cfg.RuleProviders
+	cfg.RuleProviders = nil
 	hub.ApplyConfig(cfg)
+	if len(deferredRuleProviders) > 0 {
+		go initialRuleProvidersLater(
+			ruleGeneration.Add(1),
+			cfg.Rules,
+			cfg.SubRules,
+			deferredRuleProviders,
+		)
+	}
 
 	if fd <= 0 {
+		// 只开代理：ApplyConfig 已经把 mixed-port 等入站端口拉起来了，TUN 不装。
 		started = true
 		tunAlive.Store(false)
+		proxyAlive.Store(true)
 		stopTrafficReport()
 		return nil
 	}
@@ -265,11 +294,41 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	tunFd = int(fd)
 	tunListener = listener
 	started = true
+	proxyAlive.Store(true)
 	startTrafficReport()
 
 	// The API started above keeps refreshing the subscription while the app is
 	// suspended, and it also applies the refreshed config to this TUN.
 	return nil
+}
+
+// initialRuleProvidersLater 在后台初始化被推迟的 rule-provider，完成后再把
+// 完整规则表写回 tunnel。gen 与 ruleGeneration 不符时说明配置已经换过，丢弃。
+func initialRuleProvidersLater(
+	gen int64,
+	rules []constant.Rule,
+	subRules map[string][]constant.Rule,
+	providers map[string]P.RuleProvider,
+) {
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for _, p := range providers {
+		p := p
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			if err := p.Initial(); err != nil {
+				mlog.Errorln("initial rule provider %s error: %v", p.Name(), err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if ruleGeneration.Load() != gen {
+		return
+	}
+	tunnel.UpdateRules(rules, subRules, providers)
 }
 
 func buildFdTunOptions(cfg *config.Config, fd int, goos string) LC.Tun {
@@ -358,12 +417,14 @@ func stop() *C.char {
 	mu.Lock()
 	defer mu.Unlock()
 
+	ruleGeneration.Add(1)
 	if tunListener != nil {
 		_ = tunListener.Close()
 		tunListener = nil
 	}
 	closeTunFd()
 	tunAlive.Store(false)
+	proxyAlive.Store(false)
 	stopTrafficReport()
 
 	if started {
@@ -390,6 +451,8 @@ func stopTun() *C.char {
 	mu.Lock()
 	defer mu.Unlock()
 
+	ruleGeneration.Add(1)
+
 	// 必须显式关闭这个 listener：它由本文件用 sing_tun.New 直接创建，没有登记到
 	// mihomo 的 tunLister 上，resetTunListener() 的 ReCreateTun 认不出它（配置
 	// 相等时直接 return）。只调 ReCreateTun 的话 dup 出去的 tun fd 一直开着，
@@ -404,6 +467,7 @@ func stopTun() *C.char {
 	closeTunFd()
 	resetTunListener()
 	tunAlive.Store(false)
+	proxyAlive.Store(false)
 	stopTrafficReport()
 	tunnel.OnSuspend()
 	// executor.Shutdown 只关 TUN，进程常驻时不显式关入站监听的话，关掉代理
@@ -433,7 +497,26 @@ func applyConfigFile(configDir string) error {
 		return fmt.Errorf("parse config: %w", err)
 	}
 	cfg.General.Tun.Enable = false
+	// rule-provider 的 rule-set 解析在 Android 上要 5 秒左右（20 个 provider），
+	// 启动时等它会把「打开代理」拖成好几秒。先按不含 rule-provider 的规则表
+	// 把内核拉起来，端口立刻可用，再在后台 Initial 完把规则补回去。
+	deferredRuleProviders := cfg.RuleProviders
+	cfg.RuleProviders = nil
 	hub.ApplyConfig(cfg)
+	if len(deferredRuleProviders) > 0 {
+		go initialRuleProvidersLater(
+			ruleGeneration.Add(1),
+			cfg.Rules,
+			cfg.SubRules,
+			deferredRuleProviders,
+		)
+	}
+	// 代理关着的时候（stopTun 之后）热更新配置：ApplyConfig 会把 mixed-port 等
+	// 入站端口重新拉起来，端口就对外开着而 /clash/status 报 false。补一次关闭，
+	// 保持「关着就是关着」。
+	if !proxyAlive.Load() {
+		clashservice.CloseInboundListeners()
+	}
 	return nil
 }
 
@@ -454,6 +537,8 @@ func serveProfileAPI(configDir string) {
 		profileAPI = nil
 	}
 	server, err := clashservice.ServeTunnel(configDir, applyConfigFile, func() bool {
+		return proxyAlive.Load()
+	}, func() bool {
 		return tunAlive.Load()
 	})
 	if err != nil {

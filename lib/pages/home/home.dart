@@ -110,6 +110,7 @@ class _HomeState extends State<Home> {
     final data = MediaQuery.of(context);
     return Scaffold(
       backgroundColor: const Color(0xFFF0F0F0),
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           MediaQuery(

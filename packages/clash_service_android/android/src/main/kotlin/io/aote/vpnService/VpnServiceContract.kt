@@ -8,6 +8,9 @@ package io.aote.vpnService
 object VpnServiceContract {
     const val ACTION_START = "io.aote.vpnService.action.START"
     const val ACTION_START_CORE = "io.aote.vpnService.action.START_CORE"
+
+    /** 只开代理：拉起入站端口，不建立 VpnService 的 TUN。 */
+    const val ACTION_START_PROXY = "io.aote.vpnService.action.START_PROXY"
     const val ACTION_RELOAD_CONFIG = "io.aote.vpnService.action.RELOAD_CONFIG"
     const val ACTION_STOP = "io.aote.vpnService.action.STOP"
     const val ACTION_STOP_VPN = "io.aote.vpnService.action.STOP_VPN"

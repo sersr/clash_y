@@ -77,6 +77,24 @@ internal object VpnCommands {
     }
 
     /**
+     * 只开代理：按 config.yaml 拉起入站端口，不建立 VpnService 的 TUN。
+     *
+     * 不走 VPN 授权，也就不需要 Activity；端口开着，客户端自己把代理指过来。
+     */
+    fun startProxy(
+        context: Context,
+        configDir: String,
+        profileName: String,
+        controllerSocket: String,
+    ) {
+        val intent = serviceIntent(context, VpnServiceContract.ACTION_START_PROXY).apply {
+            putExtra(VpnServiceContract.EXTRA_CONFIG_DIR, requireConfigDir(configDir))
+            putProfile(this, profileName, controllerSocket)
+        }
+        sendAndWait(context, intent, "start the proxy")
+    }
+
+    /**
      * Restarts mihomo with the current configuration while preserving whether
      * the VPN interface is active.
      *
