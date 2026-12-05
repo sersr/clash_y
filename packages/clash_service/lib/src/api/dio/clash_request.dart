@@ -63,16 +63,44 @@ final class ClashApi {
         }
       }
 
-      final globalIndex = proxies.indexWhere((e) => e.name == 'GLOBAL');
-      if (globalIndex > 0) {
-        final global = proxies.removeAt(globalIndex);
-        proxies.insert(0, global);
-      }
+      _restoreConfigOrder(proxies);
       return ProxiesData(history: histories, proxies: proxies);
     } catch (e) {
       Log.e(e);
     }
     return null;
+  }
+
+  /// 按 config.yaml 里的分组顺序重排 [proxies]。
+  ///
+  /// `/proxies` 是 mihomo 内部的一张 Go map，`encoding/json` 编码时按 key 排序，
+  /// 订阅里写的分组顺序就丢了，而首页的 Tab 顺序直接来自这个列表。GLOBAL 组的
+  /// `all` 是按配置顺序展开的（节点在前、分组在后），拿它当秩序表即可，不必再读
+  /// 一遍 config.yaml，配置热更新之后也会自动跟上。
+  static void _restoreConfigOrder(List<ProxyItem> proxies) {
+    final globalIndex = proxies.indexWhere((e) => e.name == 'GLOBAL');
+    if (globalIndex < 0) return;
+
+    final names = {for (final p in proxies) p.name};
+    final rank = <String?, int>{};
+    for (final name in proxies[globalIndex].all ?? const []) {
+      if (name is String && name != 'GLOBAL' && names.contains(name)) {
+        rank.putIfAbsent(name, () => rank.length);
+      }
+    }
+    // all 里没出现过的分组（理论上不会）按当前顺序接在后面，避免它们抖动。
+    for (final proxy in proxies) {
+      if (proxy.name != 'GLOBAL') {
+        rank.putIfAbsent(proxy.name, () => rank.length);
+      }
+    }
+
+    proxies.sort((a, b) {
+      final aGlobal = a.name == 'GLOBAL';
+      final bGlobal = b.name == 'GLOBAL';
+      if (aGlobal != bGlobal) return aGlobal ? -1 : 1;
+      return (rank[a.name] ?? rank.length).compareTo(rank[b.name] ?? rank.length);
+    });
   }
 
   Stream<TrafficModel> watchTraffic() async* {
