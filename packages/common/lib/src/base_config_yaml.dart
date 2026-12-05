@@ -39,7 +39,11 @@ Future<String> initConfigPath(Future Function(Profile profile) download) async {
     if (!await file.exists()) {
       await file.create(recursive: true);
     }
-    await file.writeAsString(YamlWriter().write(data));
+    final newYaml = YamlWriter().write(data);
+    final fileYaml = await file.readAsString();
+    if (newYaml != fileYaml) {
+      await file.writeAsString(newYaml);
+    }
   } catch (e) {
     Log.e('error: $e');
   }

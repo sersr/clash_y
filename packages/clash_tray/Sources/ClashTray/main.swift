@@ -701,7 +701,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
 
         showAppItem.target = self
-        for (title, mode) in [("Rule", "rule"), ("Global", "global"), ("Direct", "direct")] {
+        for (title, mode) in [("Global", "global"), ("Rule", "rule"), ("Direct", "direct")] {
             let item = menu.addItem(
                 withTitle: title,
                 action: #selector(selectModeFromMenu),

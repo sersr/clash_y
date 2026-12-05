@@ -1,15 +1,14 @@
-import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:clashy/pages/home/settings.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'controller/clash_connection_controller.dart';
-import 'controller/clash_controller.dart';
 import 'clash_config_url.dart';
 import 'clash_connections.dart';
-import 'clash_home.dart';
+import 'widget/dashboard/clash_home.dart';
+import 'controller/clash_connection_controller.dart';
+import 'controller/clash_controller.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -108,11 +107,15 @@ class _HomeState extends State<Home> {
     );
 
     final homePadding = 20.h + Nav.bottomHeight;
+    final data = MediaQuery.of(context);
     return Scaffold(
+      backgroundColor: const Color(0xFFF0F0F0),
       body: Stack(
         children: [
-          HomeBottomPadding(
-            padding: homePadding + 55.h,
+          MediaQuery(
+            data: data.copyWith(
+              padding: data.padding.copyWith(bottom: homePadding + 55.h),
+            ),
             child: Cs(() {
               return IndexedStack(index: index.value, children: children);
             }),

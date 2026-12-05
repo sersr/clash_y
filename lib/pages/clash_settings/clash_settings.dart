@@ -1,10 +1,7 @@
 import 'package:clashy/pages/home/widget/setting_item.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'controller/clash_settings_controller.dart';
 
 class ClashSettings extends StatefulWidget {
   const new({super.key});
@@ -14,13 +11,8 @@ class ClashSettings extends StatefulWidget {
 }
 
 class _ClashSettingsState extends State<ClashSettings> {
-  late final controller = getType<ClashSettingsController>();
-
   @override
   Widget build(BuildContext context) {
-    // create
-    controller;
-
     final modeW = Cs(() {
       final value = SettingsHive.mode.value;
       return SettingItem(

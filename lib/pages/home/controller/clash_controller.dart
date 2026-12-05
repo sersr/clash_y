@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clash_service/clash_service.dart';
 import 'package:clashy/event/clash_event.dart';
+import 'package:clashy/pages/home/widget/dashboard/ip_addr.dart';
 import 'package:common/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_nop/flutter_nop.dart';
@@ -21,7 +22,7 @@ class ClashController with NopLifecycle, AlScopeManager {
   final _mainChangedNotifier = (<String, AV<int>>{});
 
   final _delayQueue = TaskQueue(channels: 10);
-  ValueNotifier<int> getSelector(String key) {
+  AV<int> getSelector(String key) {
     return _mainChangedNotifier.putIfAbsent(key, () {
       _delayQueue.run(() => getDelay(key));
       return (-1).val;
@@ -62,6 +63,8 @@ class ClashController with NopLifecycle, AlScopeManager {
   /// 负责，这里只把帧映射到 [isRunning]。轮询 [ClashService.isVpnActive] 仍保留，
   /// 作为流没接上时的兜底。
   StreamSubscription<ClashStatus>? _status;
+
+  IPInfo? get ipInfo => clashEvent.ipInfo.value;
 
   @override
   void nopInit() {

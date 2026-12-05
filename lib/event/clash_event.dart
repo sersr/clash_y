@@ -5,8 +5,11 @@ import 'package:clash_service/clash_service.dart';
 import 'package:common/common.dart';
 import 'package:dio/dio.dart';
 import 'package:file/file.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
+
+import '../pages/home/widget/dashboard/ip_addr.dart';
 
 final class ClashEvent with NopLifecycle, AlScopeManager {
   String get appConfigPath => G.appConfigPath;
@@ -16,6 +19,53 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     appConfigPath: G.appConfigPath,
     unixSocketPath: G.unixSocketPath,
   );
+
+  final _listenable = Listenable.merge([
+    SettingsHive.mixedPort.val,
+    SettingsHive.allowLan.val,
+    SettingsHive.ipv6.val,
+    SettingsHive.logLevel.val,
+    SettingsHive.tunEnabled.val,
+    SettingsHive.tunStack.val,
+    SettingsHive.mode.val,
+  ]);
+
+  Timer? _refreshIp;
+
+  AppLifecycleListener? _applifecle;
+  @override
+  void nopInit() {
+    _listenable.addListener(reloadCurrentConfig);
+    _createTimer();
+    _applifecle = .new(
+      onHide: () {
+        _refreshIp?.cancel();
+        _refreshIp = null;
+      },
+      onResume: () {
+        _createTimer();
+      },
+    );
+    super.nopInit();
+  }
+
+  void _createTimer() {
+    _refreshIp?.cancel();
+    _refreshIp = Timer.periodic(
+      const Duration(minutes: 5),
+      (t) => ipInfo.markDirty(),
+    );
+  }
+
+  @override
+  void nopDispose() {
+    _listenable.removeListener(reloadCurrentConfig);
+    _applifecle?.dispose();
+    _applifecle = null;
+    _refreshIp?.cancel();
+    _refreshIp = null;
+    super.nopDispose();
+  }
 
   Future<void> closeConnection(String id) => clashApi.closeConnection(id);
 
@@ -28,18 +78,33 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     }
   }
 
-  Future<ClashProfile> currentClashProfile() => _currentProfile.value;
+  late final ipInfo = () async {
+    _listenable.al;
+    await Future.delayed(const Duration(seconds: 1));
+    final info = await IpAddr.getIpInfo();
+    return info;
+  }.mount(this);
 
-  Future<String> _initConfig() async {
-    return initConfigPath((profile) async => await reloadConfigs(profile));
-  }
+  Future<ClashProfile> currentClashProfile() => _currentProfile.valueAsync;
+
+  Future<String> _initConfig() =>
+      initConfigPath((profile) => reloadConfigs(profile));
 
   late final _currentProfile = () async {
     final path = await _initConfig();
     return BaseConfig.currentProfileData.value.toClashProfile(path);
   }.mount(this);
 
+  final _curentProfileQueue = TaskQueue();
+  Timer? _currentProfileTimer;
   FutureOr<void> reloadCurrentConfig() async {
+    if (_currentProfileTimer case var t? when t.isActive) return;
+    _currentProfileTimer = Timer(const Duration(seconds: 2), () {
+      _curentProfileQueue.runOne(_reloadCurrentConfig);
+    });
+  }
+
+  Future<void> _reloadCurrentConfig() async {
     try {
       final profile = await currentClashProfile();
 

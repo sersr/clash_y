@@ -1,0 +1,167 @@
+import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
+import 'package:common/common.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
+
+import '../../controller/clash_controller.dart';
+
+class ProxiesGroup extends StatefulWidget {
+  const ProxiesGroup({super.key, required this.proxyItem});
+  final ProxyItem proxyItem;
+  @override
+  State<ProxiesGroup> createState() => _ProxiesGroupState();
+}
+
+class _ProxiesGroupState extends State<ProxiesGroup> {
+  late final ClashController clashMainNotifier = context.getType();
+
+  @override
+  Widget build(BuildContext context) {
+    final proxyItem = widget.proxyItem;
+    final items = proxyItem.all;
+
+    if (items != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = switch (constraints.maxWidth) {
+            <= 500 => 1,
+            <= 600 => 2,
+            var v => v ~/ 300,
+          };
+
+          return GridView.builder(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: .only(
+              left: 10,
+              right: 10,
+              top: 10,
+              bottom: HomeBottomPadding.homePadding(context),
+            ),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return ProxyCard(
+                itemName: '$item',
+                proxyGroupName: '${proxyItem.name}',
+                type: '${proxyItem.type}',
+                selected: proxyItem.now != null && proxyItem.now == item,
+              );
+            },
+            itemCount: items.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              mainAxisExtent: 50,
+              crossAxisCount: columns,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+            ),
+          );
+        },
+      );
+    }
+    return const SizedBox();
+  }
+}
+
+class ProxyCard extends StatelessWidget {
+  const ProxyCard({
+    super.key,
+    required this.itemName,
+    required this.selected,
+    required this.type,
+    required this.proxyGroupName,
+    this.left,
+  });
+  final String type;
+  final String proxyGroupName;
+  final String itemName;
+  final bool selected;
+  final bool? left;
+  @override
+  Widget build(BuildContext context) {
+    final clashMainNotifier = context.getType<ClashController>();
+    final select = clashMainNotifier.getSelector(itemName);
+
+    return InkButton(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      onPressed: () {
+        clashMainNotifier.selectProxy(proxyGroupName, itemName);
+      },
+      backgroundColor: selected
+          ? const Color.fromARGB(64, 117, 193, 241)
+          : Colors.white,
+      overlayColor: const Color.from(
+        alpha: 0.31,
+        red: 0.467,
+        green: 0.467,
+        blue: 0.467,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Expanded(
+            child: Cs(() {
+              return Text(
+                clashMainNotifier.getName(itemName),
+                maxLines: 2,
+                style: const TextStyle(
+                  overflow: TextOverflow.ellipsis,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              );
+            }),
+          ),
+          RepaintBoundary(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: InkButton.text(
+                onPressed: () {
+                  clashMainNotifier.getDelay(itemName);
+                },
+                overlayColor: const Color.fromARGB(86, 239, 239, 239),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                borderRadius: BorderRadius.circular(5),
+                child: () {
+                  final timeout = select.value == 0;
+                  final test = select.value == -1;
+                  var delayStr = timeout
+                      ? 'timeout'
+                      : test
+                      ? 'testing'
+                      : '${select.value} ms';
+
+                  return Text(
+                    delayStr,
+                    style: TextStyle(
+                      color: timeout
+                          ? const Color.fromARGB(255, 247, 88, 76)
+                          : Colors.green.shade600,
+                    ),
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                  );
+                }.cs,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ProxyListItem extends StatefulWidget {
+  const ProxyListItem({super.key});
+
+  @override
+  State<ProxyListItem> createState() => _ProxyListItemState();
+}
+
+class _ProxyListItemState extends State<ProxyListItem> {
+  @override
+  Widget build(BuildContext context) {
+    return Container();
+  }
+}

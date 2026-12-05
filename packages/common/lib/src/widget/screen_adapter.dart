@@ -8,17 +8,53 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nop/utils.dart';
 
-typedef ScreenLayout = double? Function(ScreenDetails details);
-typedef ScreenDetails = ({Size size, double devicePixelRatio});
+abstract class ScreenPixelRatio {
+  const ScreenPixelRatio();
+  double? resolvePixelRatio(ui.Size size, double devicePixelRatio);
+}
+
+typedef RatioScaleRange = ({double min, double max});
+
+/// Iphone Duo 展开
+/// const duoE = 0.70;
+/// Iphone duo 折叠
+/// const duoS = 0.68;
+/// 通用比例
+/// const custom = 0.45;
+class ScreenPixelRatioSize extends ScreenPixelRatio {
+  const new({
+    this.designSize = const .new(402, 874),
+    this.desktopScaleFactor = 0.92,
+    this.range = (min: 0.92, max: 1.12),
+  });
+
+  /// 设计尺寸，根据 [ui.Size.shortestSide] 调整 devicePixelRatio
+  final ui.Size designSize;
+  final RatioScaleRange range;
+  final double desktopScaleFactor;
+
+  @override
+  double? resolvePixelRatio(ui.Size size, double devicePixelRatio) {
+    var newPixelRatio = devicePixelRatio;
+
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+      case TargetPlatform.windows:
+        newPixelRatio = newPixelRatio * desktopScaleFactor;
+      case .iOS || .android || .fuchsia:
+        final ratio = (size.shortestSide / designSize.shortestSide).clamp(
+          range.min,
+          range.max,
+        );
+        newPixelRatio = devicePixelRatio / ratio; // 逻辑短边 = 真实短边 × ratio
+    }
+
+    return newPixelRatio;
+  }
+}
 
 mixin ScreenAdapterBinding on WidgetsBinding {
-  ScreenLayout? _screenLayout;
-  set screenLayout(ScreenLayout? v) {
-    _screenLayout = v;
-    Log.w('layout changed.');
-    handleMetricsChanged();
-  }
-
   /// [GestureBinding]
   @override
   void initInstances() {
@@ -63,7 +99,9 @@ mixin ScreenAdapterBinding on WidgetsBinding {
       return d;
     }
     _screens.removeWhere((id, _) => platformDispatcher.view(id: id) == null);
-    return platformDispatcher.view(id: viewId)?.devicePixelRatio;
+
+    final view = platformDispatcher.view(id: viewId);
+    return getPixelRatio(view?.display) ?? view?.devicePixelRatio;
   }
 
   @override
@@ -84,46 +122,15 @@ mixin ScreenAdapterBinding on WidgetsBinding {
 
   /// [GestureBinding] -- end
 
-  // Iphone Duo 展开
-  // const duoE = 0.70;
-  // Iphone duo 折叠
-  // const duoS = 0.68;
-  // 通用比例
-  // const custom = 0.45;
-  double? _screen(ScreenDetails details) {
-    if (_screenLayout case var s?) {
-      return s(details);
-    }
+  ScreenPixelRatio? _screenPixelRatio;
+  set screenPixelRatio(ScreenPixelRatio? v) {
+    _screenPixelRatio = v;
+    Log.w('layout changed.');
+    handleMetricsChanged();
+  }
 
-    // Size? newSize = switch (details.size.shortestSide) {
-    //   <= 150 => null,
-    //   <= 600 => .new(402, 874),
-    //   _ => null,
-    // };
-
-    // if (details.size.width > details.size.height && newSize != null) {
-    //   newSize = newSize.flipped;
-    // }
-
-    var newPixelRatio = details.devicePixelRatio;
-
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.linux:
-      case TargetPlatform.macOS:
-      case TargetPlatform.windows:
-        newPixelRatio = newPixelRatio * 0.9;
-      case .iOS || .android || .fuchsia:
-        const designShort = 402.0;
-        final ratio = (details.size.shortestSide / designShort).clamp(
-          0.92,
-          1.12,
-        );
-        newPixelRatio = details.devicePixelRatio / ratio; // 逻辑短边 = 真实短边 × ratio
-
-      // case _:
-    }
-
-    return newPixelRatio;
+  double? _resolvePixelRatio(ui.Size size, double devicePixelRatio) {
+    return _screenPixelRatio?.resolvePixelRatio(size, devicePixelRatio);
   }
 
   final _screens = <int, double>{};
@@ -134,7 +141,7 @@ mixin ScreenAdapterBinding on WidgetsBinding {
     final physicalSize = display.size;
     final devicePixelRatio = display.devicePixelRatio;
     final size = physicalSize / devicePixelRatio;
-    return _screen((size: size, devicePixelRatio: devicePixelRatio));
+    return _resolvePixelRatio(size, devicePixelRatio);
   }
 
   @override

@@ -23,6 +23,10 @@ class ProxyItem {
   @JsonKey(name: 'udp')
   final bool? udp;
 
+  bool proxyHasData() {
+    return all != null && name != null && type != null;
+  }
+
   factory ProxyItem.fromJson(Map<String, dynamic> json) =>
       _$ProxyItemFromJson(json);
   Map<String, dynamic> toJson() => _$ProxyItemToJson(this);

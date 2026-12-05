@@ -27,6 +27,7 @@ dependencies:
   clash_core:
     path: ../clash_core
   ffi: ^2.2.0
+  collection: ^1.19.1
 
 
 flutter:

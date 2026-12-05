@@ -1,9 +1,22 @@
+import 'dart:async';
+
 import 'package:clash_service/clash_service.dart' show ClashService, fs;
 import 'package:common/src/hive.dart';
 import 'package:file/file.dart';
 import 'package:flutter/foundation.dart';
+import 'package:nop/nop.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
+
+Future<T?> wrap<T>(FutureOr<T> Function() future) async {
+  try {
+    final res = await future();
+    return res;
+  } catch (e) {
+    Log.e(e);
+    return null;
+  }
+}
 
 abstract final class G {
   static String? _appPath;

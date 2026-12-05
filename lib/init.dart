@@ -11,7 +11,6 @@ import 'package:nop/nop.dart';
 
 import '_route/routes.dart';
 import 'event/clash_event.dart';
-import 'pages/clash_settings/controller/clash_settings_controller.dart';
 import 'pages/home/controller/clash_connection_controller.dart';
 import 'pages/home/controller/configs_controller.dart';
 import 'pages/webdav_backup/controller/webdav_backup_controller.dart';
@@ -43,7 +42,6 @@ void initController() {
   router.put(() => ClashConnectionController());
   router.put(() => ConfigsController());
   router.put(() => ApplicationListController());
-  router.put(() => ClashSettingsController());
   router.put(() => ProfileScriptController());
   router.put(() => WebDavBackupController());
   router.put(() => ClashEvent());

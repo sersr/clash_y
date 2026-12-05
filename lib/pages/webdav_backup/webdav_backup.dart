@@ -178,11 +178,14 @@ class _WebDavBackupPageState extends State<WebDavBackupPage> {
         keyboardType: keyboardType,
         autocorrect: false,
         enableSuggestions: false,
+        textInputAction: hint == '/clashy-backup' ? .done : .next,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
           isDense: true,
-          border: const OutlineInputBorder(),
+          isCollapsed: true,
+          contentPadding: .symmetric(horizontal: 12, vertical: 16),
+          border: const OutlineInputBorder(borderRadius: .all(.circular(12))),
         ),
       ),
     );

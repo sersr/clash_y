@@ -41,7 +41,7 @@ final class ClashApi {
           for (var item in h.entries) {
             if (item.value is Map<String, dynamic>) {
               final proxy = ProxyItem.fromJson(item.value);
-              if (proxyHasData(proxy)) {
+              if (proxy.proxyHasData()) {
                 proxies.add(proxy);
                 continue;
               }
@@ -61,6 +61,12 @@ final class ClashApi {
             }
           }
         }
+      }
+
+      final globalIndex = proxies.indexWhere((e) => e.name == 'GLOBAL');
+      if (globalIndex > 0) {
+        final global = proxies.removeAt(globalIndex);
+        proxies.insert(0, global);
       }
       return ProxiesData(history: histories, proxies: proxies);
     } catch (e) {
