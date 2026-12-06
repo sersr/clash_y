@@ -348,6 +348,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.2"
+  elva_scroll_view:
+    dependency: "direct main"
+    description:
+      name: elva_scroll_view
+      sha256: d44e1e4e90df58a944946cf3da03409c1267737fcff0051a5bb5f4a4d5af88f3
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.7"
   equatable:
     dependency: transitive
     description:
@@ -1013,14 +1021,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.3"
-  nested_scroll_view_plus:
-    dependency: "direct main"
-    description:
-      name: nested_scroll_view_plus
-      sha256: "48c5f561243432da427c2c507d3dc87a5280cbc9a42082c8b770bcaa9c977150"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.0"
   nop:
     dependency: "direct main"
     description:

@@ -1,8 +1,8 @@
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:common/common.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter_nop/router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../controller/clash_controller.dart';
 
@@ -19,48 +19,71 @@ class _ProxiesGroupState extends State<ProxiesGroup> {
   @override
   Widget build(BuildContext context) {
     final proxyItem = widget.proxyItem;
-    final items = proxyItem.all;
+    final items = proxyItem.all ?? [];
 
-    if (items != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = switch (constraints.maxWidth) {
-            <= 500 => 1,
-            <= 600 => 2,
-            var v => v ~/ 300,
-          };
+    final columns = switch (Nav.screenWidth) {
+      <= 500 => 1,
+      <= 600 => 2,
+      var v => v ~/ 300,
+    };
 
-          return GridView.builder(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            padding: .only(
-              left: 10,
-              right: 10,
-              top: 10,
-              bottom: HomeBottomPadding.homePadding(context),
-            ),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return ProxyCard(
-                itemName: '$item',
-                proxyGroupName: '${proxyItem.name}',
-                type: '${proxyItem.type}',
-                selected: proxyItem.now != null && proxyItem.now == item,
-              );
-            },
-            itemCount: items.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              mainAxisExtent: 50,
-              crossAxisCount: columns,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-            ),
-          );
-        },
-      );
-    }
-    return const SizedBox();
+    final sliver = SliverGrid.builder(
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return ProxyCard(
+          itemName: '$item',
+          proxyGroupName: '${proxyItem.name}',
+          type: '${proxyItem.type}',
+          selected: proxyItem.now != null && proxyItem.now == item,
+        );
+      },
+      itemCount: items.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        mainAxisExtent: 50,
+        crossAxisCount: columns,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+      ),
+    );
+
+    return CustomScrollView(
+      scrollCacheExtent: .viewport(1.2),
+      physics: AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverOverlapInjector(handle: clashMainNotifier.handle1),
+        SliverPadding(
+          padding: .only(
+            left: 10,
+            right: 10,
+            top: 10,
+            bottom: HomeBottomPadding.homePadding(context),
+          ),
+          sliver: sliver,
+        ),
+      ],
+    );
+
+    // return ElvaScrollViewBuilder(
+    //   builder: (context, controller) {
+    //     return CustomScrollView(
+    //       controller: controller,
+    //       scrollCacheExtent: .viewport(1.2),
+    //       physics: AlwaysScrollableScrollPhysics(),
+    //       slivers: [
+    //         // SliverOverlapInjector(handle: clashMainNotifier.handle1),
+    //         SliverPadding(
+    //           padding: .only(
+    //             left: 10,
+    //             right: 10,
+    //             top: 10,
+    //             bottom: HomeBottomPadding.homePadding(context),
+    //           ),
+    //           sliver: sliver,
+    //         ),
+    //       ],
+    //     );
+    //   },
+    // );
   }
 }
 

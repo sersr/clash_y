@@ -14,6 +14,8 @@ class ClashController with NopLifecycle, AlScopeManager {
 
   late final ClashEvent clashEvent = getType();
 
+  final handle1 = SliverOverlapAbsorberHandle();
+
   /// Controller lifetime, used to poll faster and to stay quiet while the core
   /// is still coming up.
   final _boot = Stopwatch()..start();

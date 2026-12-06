@@ -11,7 +11,6 @@ import 'package:clashy/pages/home/widget/dashboard/tab_indicator_vertical.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/rendering.dart';
-import 'package:listen/src/listen.dart';
 import 'package:material_ui/material_ui.dart';
 
 const double _kTabHeight = 46.0;

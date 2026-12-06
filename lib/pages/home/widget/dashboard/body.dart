@@ -36,29 +36,52 @@ class _DashboardBodyState extends State<DashboardBody> {
       ),
     );
 
-    Widget body = ColoredBox(
-      color: const Color.fromARGB(255, 253, 253, 253),
-      child: Column(
-        children: [
-          ColoredBox(
-            color: Colors.white,
-            child: SafeArea(bottom: false, child: const SizedBox()),
-          ),
-          DashboardAction(),
-          if (hasData) tabbar,
-          Expanded(
-            child: Container(
-              color: Color(0xFFf0f0f0),
-              child: !hasData
-                  ? const SizedBox()
-                  : TabBarView(
-                      children: [
-                        for (var item in proxies) ProxiesGroup(proxyItem: item),
-                      ],
-                    ),
+    Widget body = Container(
+      color: Color(0xFFf0f0f0),
+      child: !hasData
+          ? const SizedBox()
+          : TabBarView(
+              children: [
+                for (var item in proxies) ProxiesGroup(proxyItem: item),
+              ],
             ),
-          ),
-        ],
+    );
+
+    // body = ColoredBox(
+    //   color: const Color.fromARGB(255, 253, 253, 253),
+    //   child: SafeArea(
+    //     bottom: false,
+    //     child: ElvaScrollViewBuilder(
+    //       builder: (context, controller) {
+    //         return CustomScrollView(
+    //           controller: controller,
+    //           slivers: [
+    //             SliverToBoxAdapter(child: DashboardAction()),
+    //             PinnedHeaderSliver(child: hasData ? tabbar : null),
+    //             SliverFillRemaining(child: child),
+    //           ],
+    //         );
+    //       },
+    //     ),
+    //   ),
+    // );
+
+    body = ColoredBox(
+      color: const Color.fromARGB(255, 253, 253, 253),
+      child: SafeArea(
+        bottom: false,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) {
+            return [
+              SliverToBoxAdapter(child: DashboardAction()),
+              SliverOverlapAbsorber(
+                handle: clashMainNotifier.handle1,
+                sliver: PinnedHeaderSliver(child: hasData ? tabbar : null),
+              ),
+            ];
+          },
+          body: body,
+        ),
       ),
     );
 
@@ -91,15 +114,10 @@ class _DashboardBodyState extends State<DashboardBody> {
     //   ),
     // );
 
-    body = DefaultTabController(
-      length: proxies.isEmpty ? 1 : proxies.length,
-      child: body,
-    );
-
     final top = Nav.statusBarHeight;
-    return RefreshIndicator(
+    body = RefreshIndicator(
       notificationPredicate: (notification) {
-        return notification.depth <= 1;
+        return notification.depth == 2;
       },
       displacement: top + 40,
       onRefresh: () async {
@@ -111,5 +129,12 @@ class _DashboardBodyState extends State<DashboardBody> {
       },
       child: body,
     );
+
+    body = DefaultTabController(
+      length: proxies.isEmpty ? 1 : proxies.length,
+      child: body,
+    );
+
+    return body;
   }
 }

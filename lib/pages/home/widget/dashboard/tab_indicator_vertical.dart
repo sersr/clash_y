@@ -104,17 +104,17 @@ class _UnderlinePainter extends BoxPainter {
     final Rect rect = offset & configuration.size!;
     final TextDirection textDirection = configuration.textDirection!;
     final Paint paint;
-    if (borderRadius != null) {
+    if (borderRadius case var borderRadius?) {
       paint = Paint()..color = decoration.borderSide.color;
       final Rect indicator = decoration
           ._indicatorRectFor(rect, textDirection)
           .inflate(decoration.borderSide.width / 4.0);
       final RRect rrect = RRect.fromRectAndCorners(
         indicator,
-        topLeft: borderRadius!.topLeft,
-        topRight: borderRadius!.topRight,
-        bottomRight: borderRadius!.bottomRight,
-        bottomLeft: borderRadius!.bottomLeft,
+        topLeft: borderRadius.topLeft,
+        topRight: borderRadius.topRight,
+        bottomRight: borderRadius.bottomRight,
+        bottomLeft: borderRadius.bottomLeft,
       );
       canvas.drawRRect(rrect, paint);
     } else {
