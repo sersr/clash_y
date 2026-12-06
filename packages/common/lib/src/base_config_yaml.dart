@@ -1,9 +1,18 @@
 import 'dart:convert';
 
 import 'package:common/common.dart';
+import 'package:file/file.dart';
 import 'package:nop/utils.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_writer/yaml_writer.dart';
+
+File get configYaml {
+  final configDir = fs.currentDirectory
+      .childDirectory(G.appSubPath)
+      .childDirectory('clash_config');
+  return configDir.childFile('config.yaml').absolute;
+}
+
 
 Future<void> syncConfigDotYaml(Profile profile) async {
   final path = profile.filePath;

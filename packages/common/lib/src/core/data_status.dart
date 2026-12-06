@@ -177,6 +177,11 @@ typedef DataCache<T, R> = ({DataStatus<T, R> lastData, int key});
 typedef DataStatusScopeDy<T> = DataStatusScope<T, dynamic>;
 typedef DataLoadingScope = DataStatusScope<Null, dynamic>;
 
+typedef DataStatusScopeZone<T> = ({
+  DataStatusScopeDy<T> scope,
+  ValueNotifier<int> key,
+});
+
 class DataStatusScope<T, R> {
   DataStatusScope.idle() : _data = .val(.idle());
   DataStatusScope.loading([T? data]) : _data = .val(.loading(data));
@@ -200,15 +205,19 @@ class DataStatusScope<T, R> {
   DataCache<T, R> idle(T? data) {
     final lastData = _data.value;
     _data.value = .idle(initData: data);
-    return (lastData: lastData, key: _newKey);
+    return (lastData: lastData, key: _keyState);
   }
 
-  var _key = 0;
+  final _key = 0.val;
 
-  int get _newKey => _key += 1;
+  AV<int> get keyVal => _key;
+
+  bool isCurrent(int? k) {
+    return _key.value == k;
+  }
 
   bool restore(DataCache<T, R> cache) {
-    if (cache.key != _key) return false;
+    if (cache.key != _key.value) return false;
     _data.value = cache.lastData;
     return true;
   }
@@ -216,24 +225,45 @@ class DataStatusScope<T, R> {
   DataCache<T, R> loading() {
     final lastData = _data.value;
     _data.value = lastData.loading();
-    return (lastData: lastData, key: _newKey);
+
+    return (lastData: lastData, key: _keyState);
   }
 
   DataCache<T, R> success(T data) {
     final lastData = _data.value;
     _data.value = lastData.success(data);
-    return (lastData: lastData, key: _newKey);
+
+    return (lastData: lastData, key: _keyState);
+  }
+
+  int get _keyState {
+    final state = getCurrentState<T>();
+    final newKey = _key.value + 1;
+
+    if (identical(state?.scope, this)) {
+      state?.key.value = newKey;
+    }
+    _key.value = newKey;
+    return newKey;
   }
 
   DataCache<T, R> failure([R? error, StackTrace? stackTrace]) {
     final lastData = _data.value;
     _data.value = lastData.failure(error, stackTrace);
-    return (lastData: lastData, key: _newKey);
+
+    return (lastData: lastData, key: _keyState);
   }
 
   static DataStatusScopeDy<T>? getCurrent<T>() {
-    if (Zone.current[_Type<T>] case DataStatusScopeDy<T> v) {
-      return v;
+    if (Zone.current[_Type<T>] case (DataStatusScopeDy<T> v, int key) value) {
+      return value.$1;
+    }
+    return null;
+  }
+
+  static DataStatusScopeZone<T>? getCurrentState<T>() {
+    if (Zone.current[_Type<T>] case DataStatusScopeZone<T> value) {
+      return value;
     }
     return null;
   }
@@ -247,7 +277,18 @@ class DataStatusScope<T, R> {
   }
 
   Future<D> load<D>(Future<D> Function() task) {
+    DataStatusScopeZone<T>? state = getCurrentState<T>();
+
     final cache = loading();
+    if (identical(state?.scope, this)) {
+      return task()..whenComplete(() {
+        if (restore(cache)) {
+          assert(Log.w("warning: data unchanged."));
+        }
+      });
+    }
+
+    state = (scope: this, key: cache.key.val);
 
     return runZoned(() {
       return task()..whenComplete(() {
@@ -255,7 +296,7 @@ class DataStatusScope<T, R> {
           assert(Log.w("warning: data unchanged."));
         }
       });
-    }, zoneValues: {_Type<T>: this});
+    }, zoneValues: {_Type<T>: state});
   }
 }
 
