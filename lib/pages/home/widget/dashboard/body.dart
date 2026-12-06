@@ -1,9 +1,9 @@
 import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:clashy/pages/home/widget/dashboard/actions.dart';
+import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nested_scroll_view_plus/nested_scroll_view_plus.dart';
 
 import 'clash_list_item.dart';
 
@@ -96,10 +96,12 @@ class _DashboardBodyState extends State<DashboardBody> {
       child: body,
     );
 
+    final top = Nav.statusBarHeight;
     return RefreshIndicator(
       notificationPredicate: (notification) {
         return notification.depth <= 1;
       },
+      displacement: top + 40,
       onRefresh: () async {
         clashMainNotifier.clashEvent.ipInfo.markDirty();
         await [
