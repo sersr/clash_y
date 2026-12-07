@@ -4,6 +4,7 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nested_scroll_view_plus/nested_scroll_view_plus.dart';
 
 import 'clash_list_item.dart';
 
@@ -26,13 +27,17 @@ class _DashboardBodyState extends State<DashboardBody> {
 
     final tabbar = Container(
       color: Colors.white,
-      child: TabBar(
-        isScrollable: true,
-        tabAlignment: .start,
-        padding: .zero,
-        overlayColor: WidgetStatePropertyAll(Colors.transparent),
-        labelPadding: .symmetric(vertical: 10, horizontal: 14),
-        tabs: [for (var item in proxies) Text(item.name ?? '')],
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context)
+            .copyWith(scrollbars: false), // 禁止自动 Scrollbar
+        child: TabBar(
+          isScrollable: true,
+          tabAlignment: .start,
+          padding: .zero,
+          overlayColor: WidgetStatePropertyAll(Colors.transparent),
+          labelPadding: .symmetric(vertical: 10, horizontal: 14),
+          tabs: [for (var item in proxies) Text(item.name ?? '')],
+        ),
       ),
     );
 
@@ -40,13 +45,20 @@ class _DashboardBodyState extends State<DashboardBody> {
       color: Color(0xFFf0f0f0),
       child: !hasData
           ? const SizedBox()
-          : TabBarView(
-              children: [
-                for (var item in proxies) ProxiesGroup(proxyItem: item),
-              ],
+          : ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false), // 禁止自动 Scrollbar
+
+              child: TabBarView(
+                // physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (var item in proxies) ProxiesGroup(proxyItem: item),
+                ],
+              ),
             ),
     );
 
+    // final child = body;
     // body = ColoredBox(
     //   color: const Color.fromARGB(255, 253, 253, 253),
     //   child: SafeArea(
@@ -66,18 +78,45 @@ class _DashboardBodyState extends State<DashboardBody> {
     //   ),
     // );
 
+    // body = ColoredBox(
+    //   color: const Color.fromARGB(255, 253, 253, 253),
+    //   child: SafeArea(
+    //     bottom: false,
+    //     child: NestedScrollView(
+    //       headerSliverBuilder: (context, innerBoxIsScrolled) {
+    //         return [
+    //           SliverToBoxAdapter(child: DashboardAction()),
+    //           SliverOverlapAbsorber(
+    //             handle: clashMainNotifier.handle1,
+    //             sliver: PinnedHeaderSliver(child: hasData ? tabbar : null),
+    //           ),
+    //         ];
+    //       },
+    //       body: ScrollConfiguration(
+    //         // NestedScrollView 会给 body 内所有内层 Scrollable 提供同一个
+    //         // inner ScrollController，横向滑动 TabBarView 时前后两页会同时存在，
+    //         // 于是同一个 controller 上同时挂着两个 ScrollPosition。
+    //         // 桌面端 MaterialScrollBehavior 会自动给垂直 Scrollable 包一层
+    //         // Scrollbar，而这个 Scrollbar 只允许一个 position，
+    //         // 快速切换 tab 时就会抛 "attached to more than one ScrollPosition"。
+    //         // 这里关闭内层自动滚动条，嵌套滚动的行为不受影响。
+    //         behavior: ScrollConfiguration.of(context)
+    //             .copyWith(scrollbars: false),
+    //         child: body,
+    //       ),
+    //     ),
+    //   ),
+    // );
+
     body = ColoredBox(
       color: const Color.fromARGB(255, 253, 253, 253),
       child: SafeArea(
         bottom: false,
-        child: NestedScrollView(
+        child: NestedScrollViewPlus(
           headerSliverBuilder: (context, innerBoxIsScrolled) {
             return [
               SliverToBoxAdapter(child: DashboardAction()),
-              SliverOverlapAbsorber(
-                handle: clashMainNotifier.handle1,
-                sliver: PinnedHeaderSliver(child: hasData ? tabbar : null),
-              ),
+              PinnedHeaderSliver(child: hasData ? tabbar : null),
             ];
           },
           body: body,
@@ -85,39 +124,10 @@ class _DashboardBodyState extends State<DashboardBody> {
       ),
     );
 
-    // Widget body = ColoredBox(
-    //   color: const Color.fromARGB(255, 253, 253, 253),
-    //   child: NestedScrollViewPlus(
-    //     pushPinnedHeaderSlivers: true,
-    //     headerSliverBuilder: (context, innerBoxIsScrolled) {
-    //       return [
-    //         PinnedHeaderSliver(
-    //           child: ColoredBox(
-    //             color: Colors.white,
-    //             child: SafeArea(bottom: false, child: const SizedBox()),
-    //           ),
-    //         ),
-    //         SliverToBoxAdapter(child: DashboardAction()),
-    //         if (hasData) PinnedHeaderSliver(child: tabbar),
-    //       ];
-    //     },
-    //     body: Container(
-    //       color: Color(0xFFf0f0f0),
-    //       child: !hasData
-    //           ? const SizedBox()
-    //           : TabBarView(
-    //               children: [
-    //                 for (var item in proxies) ProxiesGroup(proxyItem: item),
-    //               ],
-    //             ),
-    //     ),
-    //   ),
-    // );
-
     final top = Nav.statusBarHeight;
     body = RefreshIndicator(
       notificationPredicate: (notification) {
-        return notification.depth == 2;
+        return notification.depth == 0;
       },
       displacement: top + 40,
       onRefresh: () async {
@@ -127,6 +137,12 @@ class _DashboardBodyState extends State<DashboardBody> {
           clashMainNotifier.getData(),
         ].wait;
       },
+      child: body,
+    );
+
+    body = ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context)
+          .copyWith(scrollbars: false), // 禁止自动 Scrollbar
       child: body,
     );
 

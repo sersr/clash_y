@@ -80,7 +80,7 @@ enum BaseConfig<T> with StorageEnum<T> {
   static final currentProfileData = () {
     final id = currentProfile.value;
     return profiles.value[id] ?? Profile();
-  }.val;
+  }.mount(.zero);
 }
 
 enum WindowHive<T> with StorageEnum<T> {

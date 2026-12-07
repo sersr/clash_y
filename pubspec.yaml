@@ -51,6 +51,7 @@ dependencies:
   visibility_detector: ^0.4.0+2
   collection: ^1.19.1
   elva_scroll_view: ^0.0.7
+  nested_scroll_view_plus: ^3.1.0
 
 dev_dependencies:
   flutter_test:

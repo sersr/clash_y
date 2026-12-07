@@ -48,9 +48,9 @@ class _ProxiesGroupState extends State<ProxiesGroup> {
 
     return CustomScrollView(
       scrollCacheExtent: .viewport(1.2),
-      physics: AlwaysScrollableScrollPhysics(),
+      physics: AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
-        SliverOverlapInjector(handle: clashMainNotifier.handle1),
+        // SliverOverlapInjector(handle: clashMainNotifier.handle1),
         SliverPadding(
           padding: .only(
             left: 10,
@@ -65,22 +65,29 @@ class _ProxiesGroupState extends State<ProxiesGroup> {
 
     // return ElvaScrollViewBuilder(
     //   builder: (context, controller) {
-    //     return CustomScrollView(
+    //     return Scrollbar(
     //       controller: controller,
-    //       scrollCacheExtent: .viewport(1.2),
-    //       physics: AlwaysScrollableScrollPhysics(),
-    //       slivers: [
-    //         // SliverOverlapInjector(handle: clashMainNotifier.handle1),
-    //         SliverPadding(
-    //           padding: .only(
-    //             left: 10,
-    //             right: 10,
-    //             top: 10,
-    //             bottom: HomeBottomPadding.homePadding(context),
+    //       notificationPredicate: (notification) {
+    //         if (notification.metrics.axis == .horizontal) return false;
+    //         return notification.depth == 0;
+    //       },
+    //       child: CustomScrollView(
+    //         controller: controller,
+    //         scrollCacheExtent: .viewport(1.2),
+    //         physics: AlwaysScrollableScrollPhysics(),
+    //         slivers: [
+    //           // SliverOverlapInjector(handle: clashMainNotifier.handle1),
+    //           SliverPadding(
+    //             padding: .only(
+    //               left: 10,
+    //               right: 10,
+    //               top: 10,
+    //               bottom: HomeBottomPadding.homePadding(context),
+    //             ),
+    //             sliver: sliver,
     //           ),
-    //           sliver: sliver,
-    //         ),
-    //       ],
+    //         ],
+    //       ),
     //     );
     //   },
     // );
