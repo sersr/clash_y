@@ -1,7 +1,6 @@
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:common/common.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -15,7 +14,8 @@ class ClashConnections extends StatefulWidget {
 }
 
 class _ClashConnectionsState extends State<ClashConnections> {
-  late ClashConnectionController clashConnectionsNotifier;
+  late ClashConnectionController clashConnectionsNotifier =
+      ClashConnectionController.provider.get();
   late ScrollController controller;
   final searchController = TextEditingController();
   @override
@@ -27,7 +27,6 @@ class _ClashConnectionsState extends State<ClashConnections> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    clashConnectionsNotifier = context.getType();
   }
 
   @override

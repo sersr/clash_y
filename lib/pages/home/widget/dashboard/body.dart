@@ -2,7 +2,6 @@ import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:clashy/pages/home/widget/dashboard/actions.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'clash_list_item.dart';
@@ -15,7 +14,15 @@ class DashboardBody extends AlStatefulWidget {
 }
 
 class _DashboardBodyState extends State<DashboardBody> {
-  late final ClashController clashMainNotifier = getType();
+  late ClashController clashMainNotifier = ClashController.provider.get();
+  final scrollController = ScrollController();
+  final tabScorllController = TabBarScrollController();
+
+  @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +37,7 @@ class _DashboardBodyState extends State<DashboardBody> {
         isScrollable: true,
         tabAlignment: .start,
         padding: .zero,
+        scrollController: tabScorllController,
         overlayColor: WidgetStatePropertyAll(Colors.transparent),
         labelPadding: .symmetric(vertical: 10, horizontal: 14),
         tabs: [for (var item in proxies) Text(item.name ?? '')],
@@ -71,6 +79,7 @@ class _DashboardBodyState extends State<DashboardBody> {
       child: SafeArea(
         bottom: false,
         child: NestedScrollView(
+          controller: scrollController,
           headerSliverBuilder: (context, innerBoxIsScrolled) {
             return [
               SliverToBoxAdapter(child: DashboardAction()),

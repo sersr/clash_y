@@ -4,7 +4,6 @@ import 'package:clashy/pages/home/controller/configs_controller.dart';
 import 'package:clashy/pages/home/clash_config_url.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfileItem extends StatelessWidget {
@@ -14,7 +13,7 @@ class ProfileItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = item.showName;
-    final clashConfigNotifier = context.getType<ConfigsController>();
+    final clashConfigNotifier = ConfigsController.provider.get();
 
     final updateTime = item.updateTime ?? DateTime.now();
 
@@ -132,7 +131,7 @@ class _Menu extends StatefulWidget {
 }
 
 class _MenuState extends State<_Menu> {
-  late final configs = getType<ConfigsController>();
+  late final configs =ConfigsController.provider.get();
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +143,7 @@ class _MenuState extends State<_Menu> {
           configs.updateConfigData(widget.item);
         }),
         custom(Icons.edit_note_outlined, "Edit", () async {
-          final controller = getType<ConfigsController>();
+          final controller =ConfigsController.provider.get();
           await Future.delayed(.new(milliseconds: 300));
           final res = await updateOrCreateProfile(true, widget.item);
           if (res == null) return;

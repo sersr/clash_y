@@ -11,7 +11,10 @@ import 'package:nop/nop.dart';
 
 import '../pages/home/widget/dashboard/ip_addr.dart';
 
-final class ClashEvent with NopLifecycle, AlScopeManager {
+final class ClashEvent extends ProviderInstanceMixin with AlScopeManager {
+  new(super.owner);
+  static final provider = NopProvider(ClashEvent.new);
+
   String get appConfigPath => G.appConfigPath;
   String get unixSocketPath => G.unixSocketPath;
 
@@ -38,8 +41,9 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   Timer? _refreshIp;
 
   AppLifecycleListener? _applifecle;
+
   @override
-  void nopInit() {
+  void onInit() {
     _listenable.addListener(scheduleApply);
     _createTimer();
     _applifecle = .new(
@@ -51,7 +55,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
         _createTimer();
       },
     );
-    super.nopInit();
+    super.onInit();
   }
 
   void _createTimer() {
@@ -63,7 +67,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     _listenable.removeListener(scheduleApply);
     _applyTimer?.cancel();
     _applyTimer = null;
@@ -71,7 +75,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
     _applifecle = null;
     _refreshIp?.cancel();
     _refreshIp = null;
-    super.nopDispose();
+    super.onDispose();
   }
 
   Future<void> closeConnection(String id) => clashApi.closeConnection(id);
@@ -99,7 +103,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
 
   late final _currentProfile = () async {
     final path = await _initConfig();
-    return BaseConfig.currentProfileData.value.toClashProfile(path);
+    return BaseConfig.currentProfileData.get().toClashProfile(path);
   }.mount(this);
 
   /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。
@@ -108,7 +112,10 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   /// `if (timer.isActive) return` 丢掉过后续改动）。
   void scheduleApply() {
     _applyTimer?.cancel();
-    _applyTimer = Timer(applyDelay, () => unawaited(applyConfig(immediate: true)));
+    _applyTimer = Timer(
+      applyDelay,
+      () => unawaited(applyConfig(immediate: true)),
+    );
   }
 
   static const applyDelay = Duration(milliseconds: 400);
@@ -164,7 +171,7 @@ final class ClashEvent with NopLifecycle, AlScopeManager {
   /// 按它来，不写的话改了设置也只在这一轮内存里生效。
   Future<void> _writeSettings() async {
     if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
-    await syncConfigDotYaml(BaseConfig.currentProfileData.value);
+    await syncConfigDotYaml(BaseConfig.currentProfileData.get());
   }
 
   Future<void> _reloadEngine(ClashProfile profile) async {

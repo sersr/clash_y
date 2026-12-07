@@ -1,7 +1,7 @@
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nop/nop.dart';
 
 import 'controller/application_list_controller.dart';
 import 'widget/application_list_item.dart';
@@ -14,10 +14,14 @@ class ApplicationListPage extends StatefulWidget {
 }
 
 class _ApplicationListPageState extends State<ApplicationListPage> {
-  late final ApplicationListController _controller = getType();
+  late final ApplicationListController _controller = ApplicationListController
+      .provider
+      .get(context);
 
   @override
   Widget build(BuildContext context) {
+    final v = Al.provider(context);
+    Log.w('....h ${v?.hashCode}');
     final menu = InkButton(
       onPressed: () {
         _settings();
@@ -59,6 +63,8 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
       children: [
         BaseAppBar(
           leading: Cs(() {
+                Log.w('....h ${ProviderOwner.current?.hashCode}');
+
             return PopScope(
               canPop: !_controller.hasChanged.value,
               onPopInvokedWithResult: (didPop, result) async {
@@ -302,7 +308,7 @@ class _Settings extends StatefulWidget {
 }
 
 class __SettingsState extends State<_Settings> {
-  late final ApplicationListController controller = getType();
+  late final controller = ApplicationListController.provider.get();
 
   @override
   Widget build(BuildContext context) {

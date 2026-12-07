@@ -2,7 +2,6 @@ import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:common/common.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'vertical_tabbar.dart';
@@ -16,7 +15,7 @@ class DashboardAction extends StatefulWidget {
 
 class _DashboardActionState extends State<DashboardAction>
     with SingleTickerProviderStateMixin {
-  late final ClashController controller = getType();
+  late ClashController controller = ClashController.provider.get();
   late TabController tabController;
 
   // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.addListener 的话，

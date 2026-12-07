@@ -3,7 +3,6 @@ import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:common/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_nop/router.dart';
 
 import '../../_route/routes.dart';
 import 'widget/setting_item.dart';
@@ -34,7 +33,7 @@ class _SettingsState extends State<Settings> {
                 SettingItem(
                   label: 'Unregister service',
                   onTap: () {
-                    final ClashController controller = context.getType();
+                    late ClashController controller = ClashController.provider.get();
                     controller.uninstall();
                   },
                 ),

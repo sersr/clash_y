@@ -3,7 +3,11 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
-class ScriptEditController with AlScopeManager {
+class ScriptEditController extends ProviderInstanceMixin with AlScopeManager {
+ new(super.owner);
+static final provider = NopProvider(ScriptEditController.new);
+  
+
   String initText = '';
   late final name = () {
     return titleController.al.text;

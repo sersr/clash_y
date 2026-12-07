@@ -6,7 +6,10 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:install_apps/install_apps.dart';
 
-class ApplicationListController with NopLifecycle, AlScopeManager {
+class ApplicationListController extends ProviderInstanceMixin with AlScopeManager {
+ new(super.owner);
+static final provider = NopProvider(ApplicationListController.new);
+  
   final _applications = <InstalledApplication>[].val;
   List<InstalledApplication> get applications => _applications.value;
 
@@ -93,8 +96,8 @@ class ApplicationListController with NopLifecycle, AlScopeManager {
   late final AppLifecycleListener listener;
 
   @override
-  void nopInit() {
-    super.nopInit();
+  void onInit() {
+    super.onInit();
     listener = .new(
       onResume: () {
         if (applications.length < 2) {
@@ -160,7 +163,7 @@ class ApplicationListController with NopLifecycle, AlScopeManager {
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = getType<ClashController>();
+    final controller = ClashController.provider.get();
     controller.restart();
   }
 
@@ -226,9 +229,9 @@ class ApplicationListController with NopLifecycle, AlScopeManager {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     _loadGeneration++;
     listener.dispose();
-    super.nopDispose();
+    super.onDispose();
   }
 }

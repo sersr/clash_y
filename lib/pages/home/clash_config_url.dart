@@ -3,7 +3,6 @@ import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:clashy/pages/home/widget/profile_item.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller/configs_controller.dart';
@@ -16,7 +15,7 @@ class ClashProfiles extends StatefulWidget {
 }
 
 class _ClashProfilesState extends State<ClashProfiles> {
-  late ConfigsController clashConfigNotifier = getType();
+  late ConfigsController clashConfigNotifier =  ConfigsController.provider.get();
 
   late TextEditingController textEditingController;
   late FocusNode focusNode;

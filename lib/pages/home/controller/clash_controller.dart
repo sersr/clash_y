@@ -9,10 +9,11 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nop/nop.dart';
 
-class ClashController with NopLifecycle, AlScopeManager {
-  ClashController();
+class ClashController extends ProviderInstanceMixin with AlScopeManager {
+  new(super.owner);
+  static final provider = NopProvider(ClashController.new);
 
-  late final ClashEvent clashEvent = getType();
+  final ClashEvent clashEvent = ClashEvent.provider.get();
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -81,8 +82,8 @@ class ClashController with NopLifecycle, AlScopeManager {
   final tunEnabled = SettingsHive.tunEnabled.val;
   final mode = SettingsHive.mode.val;
   @override
-  void nopInit() {
-    super.nopInit();
+  void onInit() {
+    super.onInit();
     _initialization = _loadInitialState();
     _status = ClashService.watchStatus().listen((status) {
       if (isLoading) return;
@@ -99,7 +100,7 @@ class ClashController with NopLifecycle, AlScopeManager {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     _log?.cancel();
     _traffic?.cancel();
     _timer?.cancel();
@@ -108,7 +109,7 @@ class ClashController with NopLifecycle, AlScopeManager {
     mode.removeListener(_onModeChanged);
 
     appLifecycleListener.dispose();
-    super.nopDispose();
+    super.onDispose();
   }
 
   final _shown = true.val;
@@ -290,7 +291,7 @@ class ClashController with NopLifecycle, AlScopeManager {
   }
 
   Future<void> _pushProfileToService() async {
-    final profile = BaseConfig.currentProfileData.value;
+    final profile = BaseConfig.currentProfileData.get();
     if (profile.url == null) return;
 
     final clashProfile = profile.toClashProfile(configYaml.parent.path);

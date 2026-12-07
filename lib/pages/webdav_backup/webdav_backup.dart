@@ -3,7 +3,6 @@ import 'package:clashy/pages/home/widget/setting_item.dart';
 import 'package:clashy/pages/webdav_backup/controller/webdav_backup_controller.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class WebDavBackupPage extends StatefulWidget {
@@ -14,7 +13,7 @@ class WebDavBackupPage extends StatefulWidget {
 }
 
 class _WebDavBackupPageState extends State<WebDavBackupPage> {
-  late final controller = getType<WebDavBackupController>();
+  late final controller =WebDavBackupController.provider.get();
 
   @override
   Widget build(BuildContext context) {

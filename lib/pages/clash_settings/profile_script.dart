@@ -3,7 +3,6 @@ import 'package:clashy/pages/clash_settings/controller/profile_script_controller
 import 'package:clashy/pages/clash_settings/widget/profile_script_item.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfileScriptPage extends StatefulWidget {
@@ -31,7 +30,7 @@ class _ProfileScriptPageState extends State<ProfileScriptPage> {
     );
   }
 
-  late final ProfileScriptController controller = getType();
+  late final ProfileScriptController controller = ProfileScriptController.provider.get();
 
   Widget body(BuildContext context) {
     final addW = InkButton(

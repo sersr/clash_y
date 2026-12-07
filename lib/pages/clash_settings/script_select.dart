@@ -1,7 +1,6 @@
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ScriptSelect extends StatefulWidget {
@@ -11,7 +10,10 @@ class ScriptSelect extends StatefulWidget {
   State<ScriptSelect> createState() => _ScriptSelectState();
 }
 
-final class _Controller with AlScopeManager {
+final class _Controller extends ProviderInstanceMixin with AlScopeManager {
+  new(super.owner);
+  static final provider = NopProvider(_Controller.new);
+
   AV<ProfileScriptModel?> selected = .val(null);
   late final scripts = () {
     return SettingsHive.scripts.value.values.toList();
@@ -19,19 +21,18 @@ final class _Controller with AlScopeManager {
 }
 
 class _ScriptSelectState extends State<ScriptSelect> {
-  final controller = _Controller();
-
+  final controller = _Controller.provider.get();
   @override
   void initState() {
     controller.selected.value = widget.current;
     super.initState();
   }
 
-  @override
-  void dispose() {
-    controller.disposeScope();
-    super.dispose();
-  }
+  // @override
+  // void dispose() {
+  //   controller.disposeScope();
+  //   super.dispose();
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +45,7 @@ class _ScriptSelectState extends State<ScriptSelect> {
           style: .new(fontSize: 18.sp, color: Colors.black, fontWeight: .w500),
         ),
       ),
-      body: Green.value(value: controller, child: body.cs),
+      body: body.cs,
     );
   }
 
@@ -114,7 +115,7 @@ class _ScriptItemWidget extends StatelessWidget {
   }
 
   Widget body(BuildContext context) {
-    final _Controller controller = context.getType();
+    final _Controller controller = _Controller.provider.get();
     final isSelected = controller.selected.value?.id == item.id;
     final nameW = Text(
       item.scriptName,

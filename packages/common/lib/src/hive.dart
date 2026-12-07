@@ -77,10 +77,10 @@ enum BaseConfig<T> with StorageEnum<T> {
     }
   }
 
-  static final currentProfileData = () {
+  static final currentProfileData =  NopProvider((_) {
     final id = currentProfile.value;
     return profiles.value[id] ?? Profile();
-  }.val;
+  });
 }
 
 enum WindowHive<T> with StorageEnum<T> {

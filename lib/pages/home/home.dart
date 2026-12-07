@@ -1,7 +1,6 @@
 import 'package:clashy/pages/home/settings.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'clash_config_url.dart';
@@ -18,8 +17,8 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  late ClashController clashMainNotifier = getType();
-  late ClashConnectionController clashConnectionsNotifier = getType();
+  late ClashController clashMainNotifier = ClashController.provider.get();
+  late ClashConnectionController clashConnectionsNotifier = ClashConnectionController.provider.get();
 
   final index = 0.val;
 

@@ -10,7 +10,10 @@ import 'package:nop/nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart' as share;
 
-class WebDavBackupController with NopLifecycle {
+class WebDavBackupController extends ProviderInstanceMixin with AlScopeManager {
+  new(super.owner);
+  static final provider = NopProvider(WebDavBackupController.new);
+
   final _service = WebDavBackupService();
 
   final urlController = TextEditingController();
@@ -26,8 +29,8 @@ class WebDavBackupController with NopLifecycle {
   AppLifecycleListener? _lifecycleListener;
 
   @override
-  void nopInit() {
-    super.nopInit();
+  void onInit() {
+    super.onInit();
     _lifecycleListener = AppLifecycleListener(
       onResume: () => unawaited(_maybeAutoSync()),
     );
@@ -200,7 +203,7 @@ class WebDavBackupController with NopLifecycle {
     status.value = 'Restoring ZIP backup...';
     try {
       await _service.restoreArchive(file.path);
-      unawaited(getType<ClashEvent>().applyConfig(immediate: true));
+      unawaited(ClashEvent.provider.get().applyConfig(immediate: true));
       status.value = 'ZIP backup restored.';
     } catch (error, stackTrace) {
       Log.e('Restore ZIP backup failed: $error\n$stackTrace');
@@ -218,7 +221,7 @@ class WebDavBackupController with NopLifecycle {
       await _persistSettings();
       final result = await _service.synchronize();
       if (result.restored) {
-        unawaited(getType<ClashEvent>().applyConfig(immediate: true));
+        unawaited(ClashEvent.provider.get().applyConfig(immediate: true));
       }
       status.value = result.message;
     } catch (error, stackTrace) {
@@ -264,14 +267,14 @@ class WebDavBackupController with NopLifecycle {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     _dailyTimer?.cancel();
     _lifecycleListener?.dispose();
     urlController.dispose();
     usernameController.dispose();
     passwordController.dispose();
     remotePathController.dispose();
-    super.nopDispose();
+    super.onDispose();
   }
 }
 

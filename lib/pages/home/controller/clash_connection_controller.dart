@@ -5,8 +5,12 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
-class ClashConnectionController with NopLifecycle {
-  late final ClashEvent clashEvent = getType();
+class ClashConnectionController extends ProviderInstanceMixin with AlScopeManager {
+ new(super.owner);
+static final provider = NopProvider(ClashConnectionController.new);
+  
+
+  late final ClashEvent clashEvent = ClashEvent.provider.get();
   final AV<Connections?> _connections = .val(null);
   Connections? get connections => _connections.value;
 
@@ -45,9 +49,9 @@ class ClashConnectionController with NopLifecycle {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     _sub?.cancel();
     _sub = null;
-    super.nopDispose();
+    super.onDispose();
   }
 }

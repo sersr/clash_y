@@ -2,7 +2,6 @@ import 'package:clashy/pages/clash_settings/controller/profile_script_controller
 import 'package:clashy/pages/clash_settings/controller/script_edit_controller.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:re_highlight/languages/javascript.dart';
@@ -18,8 +17,8 @@ class ScriptEdit extends StatefulWidget {
 }
 
 class _ScriptEditState extends State<ScriptEdit> {
-  final controller = ScriptEditController();
-  late final scriptController = getType<ProfileScriptController>();
+  final controller = ScriptEditController.provider.get();
+  late final scriptController = ProfileScriptController.provider.get();
   @override
   void initState() {
     controller.init(widget.item, widget.id);

@@ -9,22 +9,24 @@ import 'package:uuid/uuid.dart';
 import '../../../event/update_profile.dart';
 import 'clash_controller.dart';
 
-class ConfigsController with NopLifecycle {
-  ConfigsController();
-  late final ClashEvent clashEvent = getType();
-  late final ClashController clash = getType();
+class ConfigsController extends ProviderInstanceMixin with AlScopeManager {
+  new(super.owner);
+  static final provider = NopProvider(ConfigsController.new);
+
+  late final ClashEvent clashEvent = ClashEvent.provider.get();
+  late final ClashController clash = ClashController.provider.get();
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
 
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.al;
   bool isCurrent(Profile profile) {
-    return BaseConfig.currentProfileData.value.isCurrent(profile);
+    return BaseConfig.currentProfileData.get().isCurrent(profile);
   }
 
   @override
-  void nopInit() {
-    super.nopInit();
+  void onInit() {
+    super.onInit();
     profiles.addListener(_syncAutoUpdates);
     _syncAutoUpdates();
 
@@ -32,11 +34,11 @@ class ConfigsController with NopLifecycle {
   }
 
   @override
-  void nopDispose() {
+  void onDispose() {
     profiles.removeListener(_syncAutoUpdates);
     clash.isRunningRaw.removeListener(_syncAutoUpdates);
     _closeTimer();
-    super.nopDispose();
+    super.onDispose();
   }
 
   void _closeTimer() {
