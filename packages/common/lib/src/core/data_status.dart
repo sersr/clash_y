@@ -17,18 +17,17 @@ typedef StatusLoading<R> = DataLoading<Null, R>;
 typedef StatusFailure<R> = DataFailure<Null, R>;
 
 sealed class DataStatus<T, R> {
-  const DataStatus();
+  DataStatus();
 
   T? get data;
 
-  const factory DataStatus.idle({T? initData}) = DataIdle;
-  const factory DataStatus.loading(T? lastData) = DataLoading;
-  const factory DataStatus.success(T data, [T? lastData]) = DataSuccess;
-  const factory DataStatus.failure(
-    T? lastData, [
-    R? error,
-    StackTrace? stackTrace,
-  ]) = DataFailure;
+  final date = DateTime.now();
+
+  factory DataStatus.idle({T? initData}) = DataIdle;
+  factory DataStatus.loading(T? lastData) = DataLoading;
+  factory DataStatus.success(T data, [T? lastData]) = DataSuccess;
+  factory DataStatus.failure(T? lastData, [R? error, StackTrace? stackTrace]) =
+      DataFailure;
 
   DataLoading<T, R> loading();
   DataSuccess<T, R> success(T data);
@@ -36,7 +35,7 @@ sealed class DataStatus<T, R> {
 }
 
 class DataIdle<T, R> extends DataStatus<T, R> {
-  const DataIdle({this.initData});
+  DataIdle({this.initData});
 
   final T? initData;
   @override
@@ -70,7 +69,7 @@ class DataIdle<T, R> extends DataStatus<T, R> {
 }
 
 class DataLoading<T, R> extends DataStatus<T, R> {
-  const DataLoading(this.lastData);
+  DataLoading(this.lastData);
 
   final T? lastData;
 
@@ -105,7 +104,7 @@ class DataLoading<T, R> extends DataStatus<T, R> {
 }
 
 class DataSuccess<T, R> extends DataStatus<T, R> {
-  const DataSuccess(this.data, [this.lastData]);
+  DataSuccess(this.data, [this.lastData]);
   @override
   final T data;
   final T? lastData;
@@ -138,7 +137,7 @@ class DataSuccess<T, R> extends DataStatus<T, R> {
 }
 
 class DataFailure<T, R> extends DataStatus<T, R> {
-  const DataFailure(this.lastData, [this.error, this.stackTrace]);
+  DataFailure(this.lastData, [this.error, this.stackTrace]);
   final R? error;
   final T? lastData;
   final StackTrace? stackTrace;

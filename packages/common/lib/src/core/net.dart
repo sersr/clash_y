@@ -7,15 +7,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
-abstract class NopLifecycleNet with NopLifecycle {
+abstract class NopLifecycleNet extends ProviderInstanceMixin
+    with AlScopeManager {
+  new(super.owner);
+
   final cancelToken = CancelToken();
 
   @override
-  void nopDispose() {
+  void onDispose() {
     if (!cancelToken.isCancelled) {
       cancelToken.cancel();
     }
-    super.nopDispose();
+    super.onDispose();
   }
 }
 
