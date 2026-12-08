@@ -162,10 +162,7 @@ abstract final class MacOSServiceProcess {
     // 会让每次打开 App 都重启一次守护进程、断一次代理。升级走版本号：
     // updateDesktopServiceIfOutdated 发现服务版本更旧时会带 forceRestart 重装。
     final reinstallDaemon =
-        forceRestart ||
-        plistChanged ||
-        bundledHash == null ||
-        !daemonLoaded;
+        forceRestart || plistChanged || bundledHash == null || !daemonLoaded;
     final reinstallTray =
         forceRestart ||
         legacyTrayPresent ||

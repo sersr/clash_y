@@ -5,12 +5,11 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
-class ClashConnectionController extends ProviderInstanceMixin with AlScopeManager {
- new(super.owner);
-static final provider = NopProvider(ClashConnectionController.new);
-  
+class ClashConnectionController extends ProviderBase {
+  new(super.owner);
+  static final provider = InstanceCreator(ClashConnectionController.new);
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get();
+  late final ClashEvent clashEvent = ClashEvent.provider.get(owner);
   final AV<Connections?> _connections = .val(null);
   Connections? get connections => _connections.value;
 

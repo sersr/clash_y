@@ -113,10 +113,7 @@ class WebDavBackupService {
 
     final decoded = await _decodeSnapshot(archiveFile);
     try {
-      await _restoreSnapshot(
-        decoded.archive,
-        modifiedAt: decoded.modifiedAt,
-      );
+      await _restoreSnapshot(decoded.archive, modifiedAt: decoded.modifiedAt);
     } finally {
       await decoded.input.close();
     }
@@ -348,7 +345,9 @@ class WebDavBackupService {
         final keyName = key.toString();
         final value = hive.box.get(key);
         values[keyName] =
-            hive == Hives.config && keyName == BaseConfig.profiles.name && value is String
+            hive == Hives.config &&
+                keyName == BaseConfig.profiles.name &&
+                value is String
             ? _slimProfiles(value)
             : value;
       }
@@ -517,7 +516,6 @@ class WebDavBackupService {
       final file = File(p.join(hiveDirectory.path, '${hive.name}.hive'));
       if (await file.exists()) await file.setLastModified(modifiedAt);
     }
-
   }
 }
 

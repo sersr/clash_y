@@ -14,8 +14,10 @@ class ClashProfiles extends StatefulWidget {
   State<ClashProfiles> createState() => _ClashProfilesState();
 }
 
-class _ClashProfilesState extends State<ClashProfiles> {
-  late ConfigsController clashConfigNotifier =  ConfigsController.provider.get();
+class _ClashProfilesState extends State<ClashProfiles> with ProviderStateMixin {
+  late ConfigsController clashConfigNotifier = ConfigsController.provider.get(
+    owner,
+  );
 
   late TextEditingController textEditingController;
   late FocusNode focusNode;

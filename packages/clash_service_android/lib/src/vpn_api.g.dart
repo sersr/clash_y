@@ -8,15 +8,17 @@ import 'dart:typed_data' show Float64List, Int32List, Int64List;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
-import 'package:meta/meta.dart' show immutable, internal, protected, visibleForTesting;
+import 'package:meta/meta.dart'
+    show immutable, internal, protected, visibleForTesting;
+
 import './vpn_api.g.dart'
     if (dart.library.ffi) './vpn_api.native_interop.g.dart'
     as pigeon_native;
 
 Object? _extractReplyValueOrThrow(
-    List<Object?>? replyList,
-    String channelName, {
-    required bool isNullValid,
+  List<Object?>? replyList,
+  String channelName, {
+  required bool isNullValid,
 }) {
   if (replyList == null) {
     throw PlatformException(
@@ -37,8 +39,6 @@ Object? _extractReplyValueOrThrow(
   }
   return replyList.firstOrNull;
 }
-
-
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -63,7 +63,8 @@ class _PigeonCodec extends StandardMessageCodec {
 
 @internal
 const StandardMessageCodec pigeon_VpnApimessageCodec = _PigeonCodec();
-const String defaultInstanceName = 'PigeonDefaultClassName32uh4ui3lh445uh4h3l2l455g4y34u';
+const String defaultInstanceName =
+    'PigeonDefaultClassName32uh4ui3lh445uh4h3l2l455g4y34u';
 
 @internal
 VpnApiForNativeInterop? pigeon_getInstance_VpnApi({
@@ -74,19 +75,34 @@ VpnApiForNativeInterop? pigeon_getInstance_VpnApi({
   );
 }
 
-
 abstract class VpnApiForNativeInterop {
   /// Returns instance of VpnApiForNativeInterop with specified [channelName] if one has been registered.
-  static VpnApiForNativeInterop? getInstance({String channelName = defaultInstanceName}) =>
-      pigeon_native.pigeon_getInstance_VpnApi(channelName: channelName);
+  static VpnApiForNativeInterop? getInstance({
+    String channelName = defaultInstanceName,
+  }) => pigeon_native.pigeon_getInstance_VpnApi(channelName: channelName);
 
-  void start(String configDir, String profileName, String controllerSocket, bool allowList, List<String> allowedApplications, List<String> disallowedApplications);
+  void start(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+    bool allowList,
+    List<String> allowedApplications,
+    List<String> disallowedApplications,
+  );
 
   void startCore(String configDir, String profileName, String controllerSocket);
 
-  void startProxy(String configDir, String profileName, String controllerSocket);
+  void startProxy(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  );
 
-  void reloadConfig(String configDir, String profileName, String controllerSocket);
+  void reloadConfig(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  );
 
   void updateProfile(String profileName, String controllerSocket);
 
@@ -106,14 +122,14 @@ class VpnApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   VpnApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      VpnApiForNativeInterop? nativeInteropApi,
-  })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '',
-  _nativeInteropApi = nativeInteropApi;
-
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+    VpnApiForNativeInterop? nativeInteropApi,
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '',
+       _nativeInteropApi = nativeInteropApi;
 
   /// Creates an instance of [VpnApi] that requests an instance of
   /// [VpnApiForNativeInterop] from the host platform with a matching instance name
@@ -131,8 +147,10 @@ class VpnApi {
     }
     final VpnApiForNativeInterop? nativeInteropApi =
         VpnApiForNativeInterop.getInstance(
-      channelName: messageChannelSuffix.isEmpty ? defaultInstanceName : messageChannelSuffix,
-    );
+          channelName: messageChannelSuffix.isEmpty
+              ? defaultInstanceName
+              : messageChannelSuffix,
+        );
     if (nativeInteropApi == null) {
       throw ArgumentError(
         'No VpnApi instance with ${messageChannelSuffix.isEmpty ? 'no ' : ''}instance name ${messageChannelSuffix.isNotEmpty ? '"$messageChannelSuffix" ' : ''}found.',
@@ -155,115 +173,173 @@ class VpnApi {
   /// Starts mihomo behind an Android VPN interface.
   ///
   /// Shows the system VPN consent dialog when the user has not granted it yet.
-  Future<void> start(String configDir, String profileName, String controllerSocket, bool allowList, List<String> allowedApplications, List<String> disallowedApplications) async {
+  Future<void> start(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+    bool allowList,
+    List<String> allowedApplications,
+    List<String> disallowedApplications,
+  ) async {
     if (_nativeInteropApi != null) {
-      return _nativeInteropApi.start(configDir, profileName, controllerSocket, allowList, allowedApplications, disallowedApplications);
+      return _nativeInteropApi.start(
+        configDir,
+        profileName,
+        controllerSocket,
+        allowList,
+        allowedApplications,
+        disallowedApplications,
+      );
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.start$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.start$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[configDir, profileName, controllerSocket, allowList, allowedApplications, disallowedApplications]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[
+        configDir,
+        profileName,
+        controllerSocket,
+        allowList,
+        allowedApplications,
+        disallowedApplications,
+      ],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Starts mihomo without establishing an Android VPN interface.
   ///
   /// This keeps the controller API available while the VPN switch is off; no
   /// VPN consent is involved.
-  Future<void> startCore(String configDir, String profileName, String controllerSocket) async {
+  Future<void> startCore(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) async {
     if (_nativeInteropApi != null) {
-      return _nativeInteropApi.startCore(configDir, profileName, controllerSocket);
+      return _nativeInteropApi.startCore(
+        configDir,
+        profileName,
+        controllerSocket,
+      );
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.startCore$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.startCore$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[configDir, profileName, controllerSocket]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[configDir, profileName, controllerSocket],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
   ///
   /// This is the "proxy on, VPN off" switch for devices where the client can be
   /// pointed at mixed-port itself. No VPN consent is involved.
-  Future<void> startProxy(String configDir, String profileName, String controllerSocket) async {
+  Future<void> startProxy(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) async {
     if (_nativeInteropApi != null) {
-      return _nativeInteropApi.startProxy(configDir, profileName, controllerSocket);
+      return _nativeInteropApi.startProxy(
+        configDir,
+        profileName,
+        controllerSocket,
+      );
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.startProxy$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.startProxy$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[configDir, profileName, controllerSocket]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[configDir, profileName, controllerSocket],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Restarts mihomo with the current configuration while preserving whether
   /// the VPN interface is active.
-  Future<void> reloadConfig(String configDir, String profileName, String controllerSocket) async {
+  Future<void> reloadConfig(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) async {
     if (_nativeInteropApi != null) {
-      return _nativeInteropApi.reloadConfig(configDir, profileName, controllerSocket);
+      return _nativeInteropApi.reloadConfig(
+        configDir,
+        profileName,
+        controllerSocket,
+      );
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.reloadConfig$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.reloadConfig$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[configDir, profileName, controllerSocket]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[configDir, profileName, controllerSocket],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Updates the notification title and traffic socket of the running service.
-  Future<void> updateProfile(String profileName, String controllerSocket) async {
+  Future<void> updateProfile(
+    String profileName,
+    String controllerSocket,
+  ) async {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.updateProfile(profileName, controllerSocket);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.updateProfile$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.updateProfile$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[profileName, controllerSocket]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[profileName, controllerSocket],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Stops the service, the TUN device and mihomo.
@@ -271,7 +347,8 @@ class VpnApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.stop();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.stop$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.stop$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -280,11 +357,10 @@ class VpnApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Disables the VPN interface but leaves the mihomo core and its API running.
@@ -292,7 +368,8 @@ class VpnApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.stopVpn();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.clash_service_android.VpnApi.stopVpn$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.clash_service_android.VpnApi.stopVpn$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -301,10 +378,9 @@ class VpnApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }

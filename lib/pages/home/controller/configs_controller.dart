@@ -9,19 +9,19 @@ import 'package:uuid/uuid.dart';
 import '../../../event/update_profile.dart';
 import 'clash_controller.dart';
 
-class ConfigsController extends ProviderInstanceMixin with AlScopeManager {
+class ConfigsController extends ProviderBase {
   new(super.owner);
-  static final provider = NopProvider(ConfigsController.new);
+  static final provider = InstanceCreator(ConfigsController.new);
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get();
-  late final ClashController clash = ClashController.provider.get();
+  late final ClashEvent clashEvent = ClashEvent.provider.get(owner);
+  late final ClashController clash = ClashController.provider.get(owner);
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
 
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.al;
   bool isCurrent(Profile profile) {
-    return BaseConfig.currentProfileData.get().isCurrent(profile);
+    return BaseConfig.currentProfileData.value.isCurrent(profile);
   }
 
   @override

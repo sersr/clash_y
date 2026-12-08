@@ -255,7 +255,6 @@ class _RetryInterceptor extends Interceptor {
     while (count > 0) {
       count -= 1;
       try {
-
         final res = await _implDio.fetch(options);
         handler.resolve(res);
         return;

@@ -1,5 +1,6 @@
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nop/nop.dart';
 
@@ -13,15 +14,14 @@ class ApplicationListPage extends StatefulWidget {
   State<ApplicationListPage> createState() => _ApplicationListPageState();
 }
 
-class _ApplicationListPageState extends State<ApplicationListPage> {
-  late final ApplicationListController _controller = ApplicationListController
-      .provider
-      .get(context);
+class _ApplicationListPageState extends State<ApplicationListPage>
+    with ProviderStateMixin {
+  late final _controller = get(ApplicationListController.provider);
 
   @override
   Widget build(BuildContext context) {
-    final v = Al.provider(context);
-    Log.w('....h ${v?.hashCode}');
+    Log.w('....h ${_controller.hashCode}');
+
     final menu = InkButton(
       onPressed: () {
         _settings();
@@ -62,9 +62,7 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
     final body = Column(
       children: [
         BaseAppBar(
-          leading: Cs(() {
-                Log.w('....h ${ProviderOwner.current?.hashCode}');
-
+          leading: (BuildContext context, ProviderOwner owner) {
             return PopScope(
               canPop: !_controller.hasChanged.value,
               onPopInvokedWithResult: (didPop, result) async {
@@ -82,7 +80,7 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
                   ? saveW
                   : const BaseBackButton.black(),
             );
-          }),
+          }.cs,
           center: Text(
             'Application list',
             style: .new(
@@ -307,8 +305,8 @@ class _Settings extends StatefulWidget {
   State<_Settings> createState() => __SettingsState();
 }
 
-class __SettingsState extends State<_Settings> {
-  late final controller = ApplicationListController.provider.get();
+class __SettingsState extends State<_Settings> with ProviderStateMixin {
+  late final controller = ApplicationListController.provider.get(owner);
 
   @override
   Widget build(BuildContext context) {

@@ -14,10 +14,7 @@ import 'package:pigeon/pigeon.dart';
     dartOut: 'lib/src/vpn_api.g.dart',
     dartOptions: DartOptions(),
     kotlinOut: 'android/src/main/kotlin/io/aote/vpnService/VpnApi.g.kt',
-    kotlinOptions: KotlinOptions(
-      package: 'io.aote.vpnService',
-      useJni: true,
-    ),
+    kotlinOptions: KotlinOptions(package: 'io.aote.vpnService', useJni: true),
   ),
 )
 @HostApi()
@@ -38,11 +35,7 @@ abstract class VpnApi {
   ///
   /// This keeps the controller API available while the VPN switch is off; no
   /// VPN consent is involved.
-  void startCore(
-    String configDir,
-    String profileName,
-    String controllerSocket,
-  );
+  void startCore(String configDir, String profileName, String controllerSocket);
 
   /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
   ///
@@ -63,10 +56,7 @@ abstract class VpnApi {
   );
 
   /// Updates the notification title and traffic socket of the running service.
-  void updateProfile(
-    String profileName,
-    String controllerSocket,
-  );
+  void updateProfile(String profileName, String controllerSocket);
 
   /// Stops the service, the TUN device and mihomo.
   void stop();

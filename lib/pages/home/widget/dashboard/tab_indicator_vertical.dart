@@ -80,20 +80,16 @@ class UnderlineTabIndicatorVertical extends Decoration {
   @override
   Path getClipPath(Rect rect, TextDirection textDirection) {
     if (borderRadius != null) {
-      return Path()
-        ..addRRect(
-            borderRadius!.toRRect(_indicatorRectFor(rect, textDirection)));
+      return Path()..addRRect(
+        borderRadius!.toRRect(_indicatorRectFor(rect, textDirection)),
+      );
     }
     return Path()..addRect(_indicatorRectFor(rect, textDirection));
   }
 }
 
 class _UnderlinePainter extends BoxPainter {
-  _UnderlinePainter(
-    this.decoration,
-    this.borderRadius,
-    super.onChanged,
-  );
+  _UnderlinePainter(this.decoration, this.borderRadius, super.onChanged);
 
   final UnderlineTabIndicatorVertical decoration;
   final BorderRadius? borderRadius;

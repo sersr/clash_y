@@ -118,8 +118,7 @@ abstract final class ClashService {
       if (await waitForService(timeout: const Duration(seconds: 3))) {
         serviceVersion = await ClashServiceApi.getServiceVersion();
       }
-      if (serviceVersion != null &&
-          !_isVersionOlder(serviceVersion, version)) {
+      if (serviceVersion != null && !_isVersionOlder(serviceVersion, version)) {
         return;
       }
     }

@@ -5,11 +5,13 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:typed_data' show Float32List, Float64List, Int32List, Int64List, Int8List, TypedData;
+import 'dart:typed_data'
+    show Float32List, Float64List, Int32List, Int64List, Int8List, TypedData;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/services.dart';
 import 'package:jni/jni.dart';
+
 import './vpn_api.g.dart';
 import './vpn_api.g.jni.dart' as jni_bridge;
 
@@ -19,7 +21,9 @@ Uint8List? _jByteArrayToDart(JByteArray? array, {bool release = false}) {
   }
   try {
     final Int8List range = array.getRange(0, array.length);
-    return Uint8List.fromList(range.buffer.asUint8List(range.offsetInBytes, range.length));
+    return Uint8List.fromList(
+      range.buffer.asUint8List(range.offsetInBytes, range.length),
+    );
   } finally {
     if (release) {
       array.release();
@@ -68,7 +72,11 @@ Float64List? _jDoubleArrayToDart(JDoubleArray? array, {bool release = false}) {
 
 JByteArray _uint8ListToJni(Uint8List value) {
   final JByteArray array = JByteArray(value.length);
-  array.setRange(0, value.length, Int8List.view(value.buffer, value.offsetInBytes, value.length));
+  array.setRange(
+    0,
+    value.length,
+    Int8List.view(value.buffer, value.offsetInBytes, value.length),
+  );
   return array;
 }
 
@@ -146,7 +154,8 @@ class _PigeonJniCodec {
       }
       return res;
     } else if (value.isInstanceOf(_mapClass)) {
-      final Map<JObject?, JObject?> map = (value as JMap<JObject?, JObject?>).asDart();
+      final Map<JObject?, JObject?> map = (value as JMap<JObject?, JObject?>)
+          .asDart();
       final res = <Object?, Object?>{};
       for (final MapEntry<JObject?, JObject?> entry in map.entries) {
         final JObject? key = entry.key;
@@ -156,10 +165,8 @@ class _PigeonJniCodec {
         entryValue?.release();
       }
       return res;
-    
-    
     } else {
-    throw ArgumentError.value(value);
+      throw ArgumentError.value(value);
     }
   }
 
@@ -184,38 +191,40 @@ class _PigeonJniCodec {
       return _int64ListToJni(value) as T;
     } else if (value is Float64List) {
       return _float64ListToJni(value) as T;
-        } else if (value is List<String>) {
-      return value
-          .map<JString>((e) => writeValue<JString>(e))
-          .toJList() as T;
-        
+    } else if (value is List<String>) {
+      return value.map<JString>((e) => writeValue<JString>(e)).toJList() as T;
     } else if (value is List<Object>) {
       return value.map<JObject>((e) => writeValue<JObject>(e)).toJList() as T;
     } else if (value is List) {
       return value.map<JObject?>((e) => writeValue<JObject?>(e)).toJList() as T;
-    
     } else if (value is Map<Object, Object>) {
       return value
-          .map<JObject, JObject>((k, v) =>
-              MapEntry(writeValue<JObject>(k), writeValue<JObject>(v)))
-          .toJMap() as T;
+              .map<JObject, JObject>(
+                (k, v) =>
+                    MapEntry(writeValue<JObject>(k), writeValue<JObject>(v)),
+              )
+              .toJMap()
+          as T;
     } else if (value is Map<Object, Object?>) {
       return value
-          .map<JObject, JObject?>((k, v) =>
-              MapEntry(writeValue<JObject>(k), writeValue<JObject?>(v)))
-          .toJMap() as T;
+              .map<JObject, JObject?>(
+                (k, v) =>
+                    MapEntry(writeValue<JObject>(k), writeValue<JObject?>(v)),
+              )
+              .toJMap()
+          as T;
     } else if (value is Map) {
       return value
-          .map<JObject?, JObject?>((k, v) =>
-              MapEntry(writeValue<JObject?>(k), writeValue<JObject?>(v)))
-          .toJMap() as T;
-    
-    
+              .map<JObject?, JObject?>(
+                (k, v) =>
+                    MapEntry(writeValue<JObject?>(k), writeValue<JObject?>(v)),
+              )
+              .toJMap()
+          as T;
     } else {
-    throw ArgumentError.value(value);
+      throw ArgumentError.value(value);
     }
   }
-    
 }
 
 // ignore: unused_element
@@ -223,7 +232,11 @@ class _PigeonJniBuffers {
   static JByteArray encode(Object? value) {
     final ByteData data = pigeon_VpnApimessageCodec.encodeMessage(value)!;
     final JByteArray array = JByteArray(data.lengthInBytes);
-    array.setRange(0, data.lengthInBytes, data.buffer.asInt8List(data.offsetInBytes, data.lengthInBytes));
+    array.setRange(
+      0,
+      data.lengthInBytes,
+      data.buffer.asInt8List(data.offsetInBytes, data.lengthInBytes),
+    );
     return array;
   }
 
@@ -233,7 +246,9 @@ class _PigeonJniBuffers {
 
   static Object? decode(JByteArray? array) {
     final Uint8List? bytes = _jByteArrayToDart(array, release: true);
-    return bytes == null ? null : pigeon_VpnApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
+    return bytes == null
+        ? null
+        : pigeon_VpnApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
   }
 }
 
@@ -261,7 +276,9 @@ const int _pigeonNoEngineKey = -9223372036854775808;
 int? _pigeonEngineAffinity;
 PlatformException _wrapJniException(JThrowable e) {
   if (e.isA<jni_bridge.FlutterError>(jni_bridge.FlutterError.type)) {
-    final jni_bridge.FlutterError pigeonError = e.as(jni_bridge.FlutterError.type);
+    final jni_bridge.FlutterError pigeonError = e.as(
+      jni_bridge.FlutterError.type,
+    );
     return PlatformException(
       code: pigeonError.code.toDartString(),
       message: pigeonError.message?.toDartString(),
@@ -277,21 +294,21 @@ PlatformException _wrapJniException(JThrowable e) {
   );
 }
 
-
-
 VpnApiForNativeInterop? pigeon_getInstance_VpnApi({
   String channelName = defaultInstanceName,
 }) => _VpnApiForNativeInterop.getInstance(channelName: channelName);
 
-
 class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
-  _VpnApiForNativeInterop._withRegistrar({jni_bridge.VpnApiRegistrar? jniApi}) : _jniApi = jniApi;
+  _VpnApiForNativeInterop._withRegistrar({jni_bridge.VpnApiRegistrar? jniApi})
+    : _jniApi = jniApi;
 
   /// Returns instance of VpnApiForNativeInterop with specified [channelName] if one has been registered.
   ///
   /// Returns the instance registered by this isolate's engine when it is known,
   /// and otherwise the most recent registration.
-  static VpnApiForNativeInterop? getInstance({String channelName = defaultInstanceName}) {
+  static VpnApiForNativeInterop? getInstance({
+    String channelName = defaultInstanceName,
+  }) {
     if (Platform.isAndroid) {
       final int? engineId = PlatformDispatcher.instance.engineId;
       final JString jName = channelName.toJString();
@@ -309,29 +326,51 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
         _throwNoInstanceError(channelName);
       }
       if (link != null && _pigeonEngineAffinity == null) {
-        final int linkEngineKey = jni_bridge.VpnApiRegistrar.pigeonEngineKeyOf(link);
-        if (linkEngineKey != _pigeonNoEngineKey && (engineId == null || linkEngineKey < 0)) {
+        final int linkEngineKey = jni_bridge.VpnApiRegistrar.pigeonEngineKeyOf(
+          link,
+        );
+        if (linkEngineKey != _pigeonNoEngineKey &&
+            (engineId == null || linkEngineKey < 0)) {
           _pigeonEngineAffinity = linkEngineKey;
         }
       }
       return _VpnApiForNativeInterop._withRegistrar(jniApi: link);
     } else {
-      throw UnsupportedError('Native Interop is not supported on this platform. Use VpnApi instead.');
+      throw UnsupportedError(
+        'Native Interop is not supported on this platform. Use VpnApi instead.',
+      );
     }
   }
 
   late final jni_bridge.VpnApiRegistrar? _jniApi;
 
   @override
-  void start(String configDir, String profileName, String controllerSocket, bool allowList, List<String> allowedApplications, List<String> disallowedApplications) {
+  void start(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+    bool allowList,
+    List<String> allowedApplications,
+    List<String> disallowedApplications,
+  ) {
     try {
       if (_jniApi != null) {
-        final JByteArray pigeonVar_args = _PigeonJniBuffers.encode(<Object?>[allowedApplications, disallowedApplications]);
+        final JByteArray pigeonVar_args = _PigeonJniBuffers.encode(<Object?>[
+          allowedApplications,
+          disallowedApplications,
+        ]);
         final JString pigeonVar_arg_configDir = configDir.toJString();
         final JString pigeonVar_arg_profileName = profileName.toJString();
-        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket
+            .toJString();
         try {
-          _jniApi.start(pigeonVar_arg_configDir, pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket, allowList, pigeonVar_args);
+          _jniApi.start(
+            pigeonVar_arg_configDir,
+            pigeonVar_arg_profileName,
+            pigeonVar_arg_controllerSocket,
+            allowList,
+            pigeonVar_args,
+          );
           return;
         } finally {
           pigeonVar_args.release();
@@ -348,14 +387,23 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
   }
 
   @override
-  void startCore(String configDir, String profileName, String controllerSocket) {
+  void startCore(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) {
     try {
       if (_jniApi != null) {
         final JString pigeonVar_arg_configDir = configDir.toJString();
         final JString pigeonVar_arg_profileName = profileName.toJString();
-        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket
+            .toJString();
         try {
-          _jniApi.startCore(pigeonVar_arg_configDir, pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket);
+          _jniApi.startCore(
+            pigeonVar_arg_configDir,
+            pigeonVar_arg_profileName,
+            pigeonVar_arg_controllerSocket,
+          );
           return;
         } finally {
           pigeonVar_arg_configDir.release();
@@ -371,14 +419,23 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
   }
 
   @override
-  void startProxy(String configDir, String profileName, String controllerSocket) {
+  void startProxy(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) {
     try {
       if (_jniApi != null) {
         final JString pigeonVar_arg_configDir = configDir.toJString();
         final JString pigeonVar_arg_profileName = profileName.toJString();
-        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket
+            .toJString();
         try {
-          _jniApi.startProxy(pigeonVar_arg_configDir, pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket);
+          _jniApi.startProxy(
+            pigeonVar_arg_configDir,
+            pigeonVar_arg_profileName,
+            pigeonVar_arg_controllerSocket,
+          );
           return;
         } finally {
           pigeonVar_arg_configDir.release();
@@ -394,14 +451,23 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
   }
 
   @override
-  void reloadConfig(String configDir, String profileName, String controllerSocket) {
+  void reloadConfig(
+    String configDir,
+    String profileName,
+    String controllerSocket,
+  ) {
     try {
       if (_jniApi != null) {
         final JString pigeonVar_arg_configDir = configDir.toJString();
         final JString pigeonVar_arg_profileName = profileName.toJString();
-        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket
+            .toJString();
         try {
-          _jniApi.reloadConfig(pigeonVar_arg_configDir, pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket);
+          _jniApi.reloadConfig(
+            pigeonVar_arg_configDir,
+            pigeonVar_arg_profileName,
+            pigeonVar_arg_controllerSocket,
+          );
           return;
         } finally {
           pigeonVar_arg_configDir.release();
@@ -421,9 +487,13 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
     try {
       if (_jniApi != null) {
         final JString pigeonVar_arg_profileName = profileName.toJString();
-        final JString pigeonVar_arg_controllerSocket = controllerSocket.toJString();
+        final JString pigeonVar_arg_controllerSocket = controllerSocket
+            .toJString();
         try {
-          _jniApi.updateProfile(pigeonVar_arg_profileName, pigeonVar_arg_controllerSocket);
+          _jniApi.updateProfile(
+            pigeonVar_arg_profileName,
+            pigeonVar_arg_controllerSocket,
+          );
           return;
         } finally {
           pigeonVar_arg_profileName.release();
@@ -464,5 +534,4 @@ class _VpnApiForNativeInterop implements VpnApiForNativeInterop {
       throw _wrapJniException(e);
     }
   }
-
 }

@@ -10,9 +10,9 @@ import 'package:nop/nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart' as share;
 
-class WebDavBackupController extends ProviderInstanceMixin with AlScopeManager {
+class WebDavBackupController extends ProviderBase {
   new(super.owner);
-  static final provider = NopProvider(WebDavBackupController.new);
+  static final provider = InstanceCreator(WebDavBackupController.new);
 
   final _service = WebDavBackupService();
 
@@ -203,7 +203,7 @@ class WebDavBackupController extends ProviderInstanceMixin with AlScopeManager {
     status.value = 'Restoring ZIP backup...';
     try {
       await _service.restoreArchive(file.path);
-      unawaited(ClashEvent.provider.get().applyConfig(immediate: true));
+      unawaited(ClashEvent.provider.get(owner).applyConfig(immediate: true));
       status.value = 'ZIP backup restored.';
     } catch (error, stackTrace) {
       Log.e('Restore ZIP backup failed: $error\n$stackTrace');
@@ -221,7 +221,7 @@ class WebDavBackupController extends ProviderInstanceMixin with AlScopeManager {
       await _persistSettings();
       final result = await _service.synchronize();
       if (result.restored) {
-        unawaited(ClashEvent.provider.get().applyConfig(immediate: true));
+        unawaited(ClashEvent.provider.get(owner).applyConfig(immediate: true));
       }
       status.value = result.message;
     } catch (error, stackTrace) {

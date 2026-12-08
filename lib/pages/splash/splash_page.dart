@@ -4,6 +4,7 @@ import 'package:clash_service/clash_service.dart';
 import 'package:clashy/_route/routes.dart';
 import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:common/common.dart';
+import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SplashPage extends StatefulWidget {
@@ -25,7 +26,7 @@ final class _Controller {
   }
 }
 
-class _SplashPageState extends State<SplashPage> {
+class _SplashPageState extends State<SplashPage> with ProviderStateMixin {
   final controller = _Controller();
 
   @override
@@ -36,7 +37,7 @@ class _SplashPageState extends State<SplashPage> {
 
   @override
   void didChangeDependencies() {
-   ClashController.provider.get();
+    ClashController.provider.get(owner);
     super.didChangeDependencies();
   }
 

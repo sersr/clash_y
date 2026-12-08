@@ -10,9 +10,9 @@ class ScriptSelect extends StatefulWidget {
   State<ScriptSelect> createState() => _ScriptSelectState();
 }
 
-final class _Controller extends ProviderInstanceMixin with AlScopeManager {
+final class _Controller extends ProviderBase {
   new(super.owner);
-  static final provider = NopProvider(_Controller.new);
+  static final provider = InstanceCreator(_Controller.new);
 
   AV<ProfileScriptModel?> selected = .val(null);
   late final scripts = () {
@@ -20,8 +20,8 @@ final class _Controller extends ProviderInstanceMixin with AlScopeManager {
   }.mount(this);
 }
 
-class _ScriptSelectState extends State<ScriptSelect> {
-  final controller = _Controller.provider.get();
+class _ScriptSelectState extends State<ScriptSelect> with ProviderStateMixin {
+  late final controller = _Controller.provider.get(owner);
   @override
   void initState() {
     controller.selected.value = widget.current;
@@ -114,8 +114,8 @@ class _ScriptItemWidget extends StatelessWidget {
     return body.cs;
   }
 
-  Widget body(BuildContext context) {
-    final _Controller controller = _Controller.provider.get();
+  Widget body(BuildContext context, ProviderOwner owner) {
+    final _Controller controller = _Controller.provider.get(owner);
     final isSelected = controller.selected.value?.id == item.id;
     final nameW = Text(
       item.scriptName,

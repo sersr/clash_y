@@ -5,7 +5,7 @@ class PermissionChecker {
     Map<Permission, PermissionStatus> statuses = await [
       Permission.storage,
       Permission.camera,
-      Permission.microphone
+      Permission.microphone,
     ].request();
 
     return !statuses.values.any((element) => !element.isGranted);

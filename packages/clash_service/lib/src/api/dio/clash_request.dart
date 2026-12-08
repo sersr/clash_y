@@ -99,7 +99,9 @@ final class ClashApi {
       final aGlobal = a.name == 'GLOBAL';
       final bGlobal = b.name == 'GLOBAL';
       if (aGlobal != bGlobal) return aGlobal ? -1 : 1;
-      return (rank[a.name] ?? rank.length).compareTo(rank[b.name] ?? rank.length);
+      return (rank[a.name] ?? rank.length).compareTo(
+        rank[b.name] ?? rank.length,
+      );
     });
   }
 

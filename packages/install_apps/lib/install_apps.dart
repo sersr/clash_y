@@ -27,9 +27,7 @@ abstract final class InstallApps {
     bool includeSystemApps = false,
   }) => Isolate.run(() => _getInstalledApps(includeSystemApps));
 
-  static List<InstalledApplication> _getInstalledApps(
-    bool includeSystemApps,
-  ) {
+  static List<InstalledApplication> _getInstalledApps(bool includeSystemApps) {
     final context = androidApplicationContext.as(
       Context.type,
       releaseOriginal: true,

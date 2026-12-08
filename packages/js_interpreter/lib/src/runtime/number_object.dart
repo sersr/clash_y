@@ -1,6 +1,7 @@
 /// Global JavaScript Number object
 /// Implements the Number constructor and its static properties/methods
 library;
+
 // ignore_for_file: non_constant_identifier_names
 
 import 'dart:math' as dart_math;

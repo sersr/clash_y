@@ -13,7 +13,6 @@ File get configYaml {
   return configDir.childFile('config.yaml').absolute;
 }
 
-
 Future<void> syncConfigDotYaml(Profile profile) async {
   final path = profile.filePath;
   if (path != configYaml.path) {
@@ -34,7 +33,7 @@ Map<String, dynamic> yamlToJson(String yaml) {
 }
 
 Future<String> initConfigPath(Future Function(Profile profile) download) async {
-  final current = BaseConfig.currentProfileData.get();
+  final current = BaseConfig.currentProfileData.value;
 
   final file = configYaml;
   final configDir = file.parent;

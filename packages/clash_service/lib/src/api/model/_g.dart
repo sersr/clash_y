@@ -13,5 +13,4 @@ class ProxiesData {
   const ProxiesData({required this.history, required this.proxies});
   final List<History> history;
   final List<ProxyItem> proxies;
-
 }

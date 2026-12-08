@@ -12,7 +12,8 @@ class ProfileScriptPage extends StatefulWidget {
   State<ProfileScriptPage> createState() => _ProfileScriptPageState();
 }
 
-class _ProfileScriptPageState extends State<ProfileScriptPage> {
+class _ProfileScriptPageState extends State<ProfileScriptPage>
+    with ProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final appbar = BaseAppBar(
@@ -30,7 +31,9 @@ class _ProfileScriptPageState extends State<ProfileScriptPage> {
     );
   }
 
-  late final ProfileScriptController controller = ProfileScriptController.provider.get();
+  late final ProfileScriptController controller = ProfileScriptController
+      .provider
+      .get(owner);
 
   Widget body(BuildContext context) {
     final addW = InkButton(

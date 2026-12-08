@@ -30,7 +30,7 @@ class BaseScaffold extends StatelessWidget {
       navBgLight: navBgLight,
       child: Scaffold(
         backgroundColor: backgroundColor,
-        resizeToAvoidBottomInset:resizeToAvoidBottomInset ,
+        resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         body: Column(
           children: [
             appbar,

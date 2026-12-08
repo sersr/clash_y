@@ -17,7 +17,7 @@ enum ApplicationListMode {
   String get tr {
     return switch (this) {
       none => 'none',
-      blackList =>  'Blacklist mode',
+      blackList => 'Blacklist mode',
       whiteList => "Whitelist mode",
     };
   }

@@ -7,8 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
-abstract class NopLifecycleNet extends ProviderInstanceMixin
-    with AlScopeManager {
+abstract class NopLifecycleNet extends ProviderBase {
   new(super.owner);
 
   final cancelToken = CancelToken();

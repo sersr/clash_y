@@ -19,7 +19,6 @@ class ProfileScriptItem extends StatelessWidget {
       color: const Color.fromARGB(255, 32, 132, 239),
     );
 
-
     Widget content = Row(children: [nameW.expanded, editW]);
 
     content = Container(

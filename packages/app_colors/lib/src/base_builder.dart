@@ -101,7 +101,8 @@ String genClassType(DartObject root) {
   final invocation = root.constructorInvocation;
   if (invocation == null) return '';
   final name = invocation.constructor.name ?? 'new';
-  final className = invocation.constructor.enclosingElement.name ?? 'ColorGroup';
+  final className =
+      invocation.constructor.enclosingElement.name ?? 'ColorGroup';
 
   buf.writeln('final class $className {');
 

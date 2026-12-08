@@ -12,8 +12,8 @@ class ProxiesGroup extends StatefulWidget {
   State<ProxiesGroup> createState() => _ProxiesGroupState();
 }
 
-class _ProxiesGroupState extends State<ProxiesGroup> {
-late  ClashController clashMainNotifier = ClashController.provider.get();
+class _ProxiesGroupState extends State<ProxiesGroup> with ProviderStateMixin {
+  late ClashController clashMainNotifier = ClashController.provider.get(owner);
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +47,9 @@ late  ClashController clashMainNotifier = ClashController.provider.get();
 
     return CustomScrollView(
       scrollCacheExtent: .viewport(1.2),
-      physics: AlwaysScrollableScrollPhysics(),
+      physics: AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
-        SliverOverlapInjector(handle: clashMainNotifier.handle1),
+        // SliverOverlapInjector(handle: clashMainNotifier.handle1),
         SliverPadding(
           padding: .only(
             left: 10,
@@ -64,29 +64,36 @@ late  ClashController clashMainNotifier = ClashController.provider.get();
 
     // return ElvaScrollViewBuilder(
     //   builder: (context, controller) {
-    //     return CustomScrollView(
+    //     return Scrollbar(
     //       controller: controller,
-    //       scrollCacheExtent: .viewport(1.2),
-    //       physics: AlwaysScrollableScrollPhysics(),
-    //       slivers: [
-    //         // SliverOverlapInjector(handle: clashMainNotifier.handle1),
-    //         SliverPadding(
-    //           padding: .only(
-    //             left: 10,
-    //             right: 10,
-    //             top: 10,
-    //             bottom: HomeBottomPadding.homePadding(context),
+    //       notificationPredicate: (notification) {
+    //         if (notification.metrics.axis == .horizontal) return false;
+    //         return notification.depth == 0;
+    //       },
+    //       child: CustomScrollView(
+    //         controller: controller,
+    //         scrollCacheExtent: .viewport(1.2),
+    //         physics: AlwaysScrollableScrollPhysics(),
+    //         slivers: [
+    //           // SliverOverlapInjector(handle: clashMainNotifier.handle1),
+    //           SliverPadding(
+    //             padding: .only(
+    //               left: 10,
+    //               right: 10,
+    //               top: 10,
+    //               bottom: HomeBottomPadding.homePadding(context),
+    //             ),
+    //             sliver: sliver,
     //           ),
-    //           sliver: sliver,
-    //         ),
-    //       ],
+    //         ],
+    //       ),
     //     );
     //   },
     // );
   }
 }
 
-class ProxyCard extends StatelessWidget {
+class ProxyCard extends StatefulWidget {
   const ProxyCard({
     super.key,
     required this.itemName,
@@ -100,17 +107,23 @@ class ProxyCard extends StatelessWidget {
   final String itemName;
   final bool selected;
   final bool? left;
+
+  @override
+  State<ProxyCard> createState() => _ProxyCardState();
+}
+
+class _ProxyCardState extends State<ProxyCard> with ProviderStateMixin {
   @override
   Widget build(BuildContext context) {
-    final clashMainNotifier = ClashController.provider.get();
-    final select = clashMainNotifier.getSelector(itemName);
+    final clashMainNotifier = ClashController.provider.get(owner);
+    final select = clashMainNotifier.getSelector(widget.itemName);
 
     return InkButton(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       onPressed: () {
-        clashMainNotifier.selectProxy(proxyGroupName, itemName);
+        clashMainNotifier.selectProxy(widget.proxyGroupName, widget.itemName);
       },
-      backgroundColor: selected
+      backgroundColor: widget.selected
           ? const Color.fromARGB(64, 117, 193, 241)
           : Colors.white,
       overlayColor: const Color.from(
@@ -125,7 +138,7 @@ class ProxyCard extends StatelessWidget {
           Expanded(
             child: Cs(() {
               return Text(
-                clashMainNotifier.getName(itemName),
+                clashMainNotifier.getName(widget.itemName),
                 maxLines: 2,
                 style: const TextStyle(
                   overflow: TextOverflow.ellipsis,
@@ -140,7 +153,7 @@ class ProxyCard extends StatelessWidget {
               padding: const EdgeInsets.only(left: 5),
               child: InkButton.text(
                 onPressed: () {
-                  clashMainNotifier.getDelay(itemName);
+                  clashMainNotifier.getDelay(widget.itemName);
                 },
                 overlayColor: const Color.fromARGB(86, 239, 239, 239),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),

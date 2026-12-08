@@ -2,6 +2,7 @@ import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:common/common.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_nop/change_notifier.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../_route/routes.dart';
@@ -14,7 +15,7 @@ class Settings extends StatefulWidget {
   State<Settings> createState() => _SettingsState();
 }
 
-class _SettingsState extends State<Settings> {
+class _SettingsState extends State<Settings> with ProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final body = ListView(
@@ -33,7 +34,8 @@ class _SettingsState extends State<Settings> {
                 SettingItem(
                   label: 'Unregister service',
                   onTap: () {
-                    late ClashController controller = ClashController.provider.get();
+                    final ClashController controller = ClashController.provider
+                        .get(owner);
                     controller.uninstall();
                   },
                 ),

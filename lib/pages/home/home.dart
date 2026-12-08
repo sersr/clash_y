@@ -16,9 +16,10 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
-  late ClashController clashMainNotifier = ClashController.provider.get();
-  late ClashConnectionController clashConnectionsNotifier = ClashConnectionController.provider.get();
+class _HomeState extends State<Home> with ProviderStateMixin {
+  late ClashController clashMainNotifier = ClashController.provider.get(owner);
+  late ClashConnectionController clashConnectionsNotifier =
+      ClashConnectionController.provider.get(owner);
 
   final index = 0.val;
 

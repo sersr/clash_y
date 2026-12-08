@@ -6,20 +6,25 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ProfileItem extends StatelessWidget {
+class ProfileItem extends StatefulWidget {
   const new({super.key, required this.item});
   final Profile item;
 
   @override
-  Widget build(BuildContext context) {
-    final name = item.showName;
-    final clashConfigNotifier = ConfigsController.provider.get();
+  State<ProfileItem> createState() => _ProfileItemState();
+}
 
-    final updateTime = item.updateTime ?? DateTime.now();
+class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.item.showName;
+    final clashConfigNotifier = ConfigsController.provider.get(owner);
+
+    final updateTime = widget.item.updateTime ?? DateTime.now();
 
     final popMenuButton = PopMenuButton(
       buildMenu: (context, state) {
-        return _Menu(state: state, item: item);
+        return _Menu(state: state, item: widget.item);
       },
       builder: (context, state) {
         return InkButton(
@@ -41,7 +46,7 @@ class ProfileItem extends StatelessWidget {
           crossAxisAlignment: .start,
           children: [
             Text(
-              item.used,
+              widget.item.used,
               style: .new(
                 color: Color(0xFF333333),
                 fontSize: 14.sp,
@@ -79,7 +84,7 @@ class ProfileItem extends StatelessWidget {
                 ),
               ),
             ),
-            if (item.expire case var e?)
+            if (widget.item.expire case var e?)
               Text(
                 'expired: ${formatDate(DateTime.fromMillisecondsSinceEpoch(e * 1000))}',
                 style: .new(
@@ -96,11 +101,11 @@ class ProfileItem extends StatelessWidget {
           backgroundColor: const Color.fromARGB(255, 255, 255, 255),
           overlayColor: const Color(0x2EA1A0A0),
           onPressed: () {
-            clashConfigNotifier.reloadConfig(item);
+            clashConfigNotifier.reloadConfig(widget.item);
           },
           elevation: 0.9,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          side: clashConfigNotifier.isCurrent(item)
+          side: clashConfigNotifier.isCurrent(widget.item)
               ? .new(width: 1.5.r, color: Colors.blue)
               : null,
           child: Column(
@@ -130,8 +135,8 @@ class _Menu extends StatefulWidget {
   State<_Menu> createState() => _MenuState();
 }
 
-class _MenuState extends State<_Menu> {
-  late final configs =ConfigsController.provider.get();
+class _MenuState extends State<_Menu> with ProviderStateMixin {
+  late final configs = ConfigsController.provider.get(owner);
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +148,7 @@ class _MenuState extends State<_Menu> {
           configs.updateConfigData(widget.item);
         }),
         custom(Icons.edit_note_outlined, "Edit", () async {
-          final controller =ConfigsController.provider.get();
+          final controller = ConfigsController.provider.get(owner);
           await Future.delayed(.new(milliseconds: 300));
           final res = await updateOrCreateProfile(true, widget.item);
           if (res == null) return;

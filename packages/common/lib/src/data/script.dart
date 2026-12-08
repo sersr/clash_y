@@ -2,7 +2,11 @@ part of '_g.dart';
 
 @JsonSerializable(explicitToJson: true)
 class ProfileScriptModel {
-  const ProfileScriptModel({this.script = '', this.name = '', required this.id});
+  const ProfileScriptModel({
+    this.script = '',
+    this.name = '',
+    required this.id,
+  });
   final String script;
   final String name;
   final String id;
@@ -11,6 +15,7 @@ class ProfileScriptModel {
     if (id.isEmpty) return null;
     return id;
   }
+
   String get scriptName {
     if (name.isNotEmpty) return name;
     return LineSplitter.split(script).firstOrNull ?? '';

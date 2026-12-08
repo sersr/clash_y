@@ -1037,6 +1037,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.3"
+  nested_scroll_view_plus:
+    dependency: "direct main"
+    description:
+      name: nested_scroll_view_plus
+      sha256: "48c5f561243432da427c2c507d3dc87a5280cbc9a42082c8b770bcaa9c977150"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.1.0"
   nm:
     dependency: transitive
     description:

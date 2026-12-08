@@ -6,10 +6,10 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:install_apps/install_apps.dart';
 
-class ApplicationListController extends ProviderInstanceMixin with AlScopeManager {
- new(super.owner);
-static final provider = NopProvider(ApplicationListController.new);
-  
+class ApplicationListController extends ProviderBase {
+  new(super.owner);
+  static final provider = InstanceCreator(ApplicationListController.new);
+
   final _applications = <InstalledApplication>[].val;
   List<InstalledApplication> get applications => _applications.value;
 
@@ -163,7 +163,7 @@ static final provider = NopProvider(ApplicationListController.new);
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = ClashController.provider.get();
+    final controller = ClashController.provider.get(owner);
     controller.restart();
   }
 

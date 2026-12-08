@@ -3,10 +3,9 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
-class ScriptEditController extends ProviderInstanceMixin with AlScopeManager {
- new(super.owner);
-static final provider = NopProvider(ScriptEditController.new);
-  
+class ScriptEditController extends ProviderBase {
+  new(super.owner);
+  static final provider = InstanceCreator(ScriptEditController.new);
 
   String initText = '';
   late final name = () {

@@ -52,18 +52,14 @@ abstract final class AndroidVpnService {
       return Future<bool>.value(false);
     }
 
-    return _command(
-      'start',
-      <Object?>[
-        directory,
-        profileName ?? '',
-        controllerSocketPath ?? '',
-        allowList,
-        allowedApplications,
-        disallowedApplications,
-      ],
-      description: 'start',
-    );
+    return _command('start', <Object?>[
+      directory,
+      profileName ?? '',
+      controllerSocketPath ?? '',
+      allowList,
+      allowedApplications,
+      disallowedApplications,
+    ], description: 'start');
   }
 
   /// Starts mihomo without establishing an Android VPN interface.

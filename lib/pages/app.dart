@@ -55,7 +55,7 @@ class _ClashAppState extends State<ClashApp> {
 
   @override
   Widget build(BuildContext context) {
-    return _build.csh;
+    return _build.cs;
   }
 }
 

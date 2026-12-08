@@ -9,11 +9,11 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nop/nop.dart';
 
-class ClashController extends ProviderInstanceMixin with AlScopeManager {
+class ClashController extends ProviderBase {
   new(super.owner);
-  static final provider = NopProvider(ClashController.new);
+  static final provider = InstanceCreator(ClashController.new);
 
-  final ClashEvent clashEvent = ClashEvent.provider.get();
+  late final ClashEvent clashEvent = ClashEvent.provider.get(owner);
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -291,7 +291,7 @@ class ClashController extends ProviderInstanceMixin with AlScopeManager {
   }
 
   Future<void> _pushProfileToService() async {
-    final profile = BaseConfig.currentProfileData.get();
+    final profile = BaseConfig.currentProfileData.value;
     if (profile.url == null) return;
 
     final clashProfile = profile.toClashProfile(configYaml.parent.path);
