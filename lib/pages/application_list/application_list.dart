@@ -2,7 +2,6 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:nop/nop.dart';
 
 import 'controller/application_list_controller.dart';
 import 'widget/application_list_item.dart';
@@ -14,14 +13,20 @@ class ApplicationListPage extends StatefulWidget {
   State<ApplicationListPage> createState() => _ApplicationListPageState();
 }
 
-class _ApplicationListPageState extends State<ApplicationListPage>
-    with ProviderStateMixin {
+class _ApplicationListPageState extends State<ApplicationListPage> {
   late final _controller = get(ApplicationListController.provider);
+  late final _searchController = TextEditingController(
+    text: _controller.searchText,
+  );
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    Log.w('....h ${_controller.hashCode}');
-
     final menu = InkButton(
       onPressed: () {
         _settings();
@@ -62,7 +67,7 @@ class _ApplicationListPageState extends State<ApplicationListPage>
     final body = Column(
       children: [
         BaseAppBar(
-          leading: (BuildContext context, ProviderOwner owner) {
+          leading: (BuildContext context, ProviderRef ref) {
             return PopScope(
               canPop: !_controller.hasChanged.value,
               onPopInvokedWithResult: (didPop, result) async {
@@ -98,6 +103,7 @@ class _ApplicationListPageState extends State<ApplicationListPage>
           return Padding(
             padding: .only(top: 10, left: 10, right: 10),
             child: TextField(
+              controller: _searchController,
               style: .new(
                 fontSize: 14.sp,
                 fontWeight: .w500,
@@ -171,12 +177,12 @@ class _ApplicationListPageState extends State<ApplicationListPage>
               child: SafeArea(
                 top: false,
                 child: Cs(() {
-                  final isSellectAll = _controller.isSellectAll;
+                  final isSelectedAll = _controller.isSelectedAll;
                   if (_controller.mode.value == .none) return const SizedBox();
 
                   return InkButton(
                     onPressed: () {
-                      if (isSellectAll) {
+                      if (isSelectedAll) {
                         _controller.removeSelectApps();
                       } else {
                         _controller.selectAll();
@@ -188,7 +194,7 @@ class _ApplicationListPageState extends State<ApplicationListPage>
                     padding: .symmetric(horizontal: 20, vertical: 10),
                     overlayColor: Color.fromARGB(68, 205, 205, 205),
                     child: Text(
-                      _controller.isSellectAll ? 'Cancel' : 'Select All',
+                      isSelectedAll ? 'Cancel' : 'Select All',
                       style: .new(
                         fontSize: 15.sp,
                         fontWeight: .w500,
@@ -263,6 +269,7 @@ class _ApplicationListPageState extends State<ApplicationListPage>
       return const Center(child: Text('No applications found.'));
     }
 
+    final selected = _controller.selectedPackages;
     final top = MediaQuery.paddingOf(context).top;
 
     return ListView.builder(
@@ -270,15 +277,11 @@ class _ApplicationListPageState extends State<ApplicationListPage>
       itemCount: applications.length,
       itemBuilder: (context, index) {
         final application = applications[index];
-        return Cs(() {
-          return ApplicationListItem(
-            application: application,
-            selected: _controller.selectedPackages.contains(
-              application.packageName,
-            ),
-            onTap: () => _controller.toggleApplication(application.packageName),
-          );
-        });
+        return ApplicationListItem(
+          application: application,
+          selected: selected.contains(application.packageName),
+          onTap: () => _controller.toggleApplication(application.packageName),
+        );
       },
     );
   }
@@ -305,8 +308,38 @@ class _Settings extends StatefulWidget {
   State<_Settings> createState() => __SettingsState();
 }
 
-class __SettingsState extends State<_Settings> with ProviderStateMixin {
-  late final controller = ApplicationListController.provider.get(owner);
+class __SettingsState extends State<_Settings>
+    with ProviderStateMixin, SingleTickerProviderStateMixin {
+  late final controller = ApplicationListController.provider.get(ref);
+
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(
+      length: ApplicationListMode.values.length,
+      initialIndex: controller.mode.value.index,
+      vsync: this,
+    );
+    controller.mode.addListener(_syncTab);
+  }
+
+  @override
+  void dispose() {
+    controller.mode.removeListener(_syncTab);
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  /// Keeps the tabs following [controller] when the mode changes from outside.
+  /// Taps already moved the controller, so this is a no-op in that case.
+  void _syncTab() {
+    final index = controller.mode.value.index;
+    if (_tabController.index != index) {
+      _tabController.animateTo(index);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -328,42 +361,36 @@ class __SettingsState extends State<_Settings> with ProviderStateMixin {
       ),
     );
 
-    final modeW = Cs(() {
-      final value = controller.mode.value;
-      return DefaultTabController(
-        initialIndex: value.index,
-        length: ApplicationListMode.values.length,
-        child: TabBar(
-          labelStyle: .new(
-            color: Color.fromARGB(255, 249, 247, 247),
-            fontSize: 13.sp,
-            fontWeight: .w500,
-          ),
-          unselectedLabelStyle: .new(
-            color: Color(0xFF666666),
-            fontSize: 13.sp,
-            fontWeight: .w500,
-          ),
-          padding: .symmetric(horizontal: 6.w, vertical: 6),
-          labelPadding: .symmetric(vertical: 5, horizontal: 10),
-          isScrollable: true,
-          tabAlignment: .start,
-          dividerHeight: 0,
-          indicatorSize: .tab,
-          indicator: ShapeDecoration(
-            shape: StadiumBorder(),
-            color: const Color.fromARGB(255, 87, 138, 255),
-          ),
-          overlayColor: WidgetStatePropertyAll(Colors.transparent),
-          tabs: ApplicationListMode.values.map((e) {
-            return Text(e.tr);
-          }).toList(),
-          onTap: (value) {
-            controller.mode.value = .fromJson(value);
-          },
-        ),
-      );
-    });
+    final modeW = TabBar(
+      controller: _tabController,
+      labelStyle: .new(
+        color: Color.fromARGB(255, 249, 247, 247),
+        fontSize: 13.sp,
+        fontWeight: .w500,
+      ),
+      unselectedLabelStyle: .new(
+        color: Color(0xFF666666),
+        fontSize: 13.sp,
+        fontWeight: .w500,
+      ),
+      padding: .symmetric(horizontal: 6.w, vertical: 6),
+      labelPadding: .symmetric(vertical: 5, horizontal: 10),
+      isScrollable: true,
+      tabAlignment: .start,
+      dividerHeight: 0,
+      indicatorSize: .tab,
+      indicator: ShapeDecoration(
+        shape: StadiumBorder(),
+        color: const Color.fromARGB(255, 87, 138, 255),
+      ),
+      overlayColor: WidgetStatePropertyAll(Colors.transparent),
+      tabs: ApplicationListMode.values.map((e) {
+        return Text(e.tr);
+      }).toList(),
+      onTap: (value) {
+        controller.mode.value = ApplicationListMode.values[value];
+      },
+    );
 
     final systemAppW = Cs(() {
       final showSystemApp = controller.showSystemApps.value;

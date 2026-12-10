@@ -12,9 +12,9 @@ Future<bool> initMain() async {
   try {
     initLog();
     _registerExitHandler();
+    Routes.init(observers: [GlobalContext.globalObserver, Overlays]);
 
     await G.init();
-    initController();
 
     return true;
   } catch (e) {
@@ -27,17 +27,6 @@ void initLog() {
   Log.defaultLogger
     ..lines = 20
     ..logPathFn = (path) => path;
-}
-
-void initController() {
-  Routes.init(observers: [GlobalContext.globalObserver, Overlays]);
-  // router.put(() => ClashController());
-  // router.put(() => ClashConnectionController());
-  // router.put(() => ConfigsController());
-  // router.put(() => ApplicationListController());
-  // router.put(() => ProfileScriptController());
-  // router.put(() => WebDavBackupController());
-  // router.put(() => ClashEvent());
 }
 
 AppLifecycleListener? appExitListener;

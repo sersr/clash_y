@@ -10,10 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nop/nop.dart';
 
 class ClashController extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(ClashController.new);
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get(owner);
+  late final ClashEvent clashEvent = ClashEvent.provider.get(ref);
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -291,7 +291,7 @@ class ClashController extends ProviderBase {
   }
 
   Future<void> _pushProfileToService() async {
-    final profile = BaseConfig.currentProfileData.value;
+    final profile = BaseConfig.currentProfileData.get(ref);
     if (profile.url == null) return;
 
     final clashProfile = profile.toClashProfile(configYaml.parent.path);

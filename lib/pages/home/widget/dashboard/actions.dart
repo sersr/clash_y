@@ -15,7 +15,7 @@ class DashboardAction extends StatefulWidget {
 
 class _DashboardActionState extends State<DashboardAction>
     with SingleTickerProviderStateMixin, ProviderStateMixin {
-  late ClashController controller = ClashController.provider.get(owner);
+  late ClashController controller = ClashController.provider.get(ref);
   late TabController tabController;
 
   // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.addListener 的话，

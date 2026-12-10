@@ -17,8 +17,8 @@ class ScriptEdit extends StatefulWidget {
 }
 
 class _ScriptEditState extends State<ScriptEdit> with ProviderStateMixin {
-  late final controller = ScriptEditController.provider.get(owner);
-  late final scriptController = ProfileScriptController.provider.get(owner);
+  late final controller = ScriptEditController.provider.get(ref);
+  late final scriptController = ProfileScriptController.provider.get(ref);
   @override
   void initState() {
     controller.init(widget.item, widget.id);
@@ -46,7 +46,7 @@ class _ScriptEditState extends State<ScriptEdit> with ProviderStateMixin {
 
   void save() {
     final id = controller.id ?? Uuid().v4();
-    SettingsHive.scripts.val.al[id] = .new(
+    SettingsHive.scripts.val.aMap[id] = .new(
       id: id,
       script: controller.controller.text,
       name: controller.scriptName,

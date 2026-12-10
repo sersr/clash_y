@@ -1,6 +1,7 @@
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controller/clash_controller.dart';
@@ -12,9 +13,7 @@ class ProxiesGroup extends StatefulWidget {
   State<ProxiesGroup> createState() => _ProxiesGroupState();
 }
 
-class _ProxiesGroupState extends State<ProxiesGroup> with ProviderStateMixin {
-  late ClashController clashMainNotifier = ClashController.provider.get(owner);
-
+class _ProxiesGroupState extends State<ProxiesGroup> {
   @override
   Widget build(BuildContext context) {
     final proxyItem = widget.proxyItem;
@@ -112,10 +111,10 @@ class ProxyCard extends StatefulWidget {
   State<ProxyCard> createState() => _ProxyCardState();
 }
 
-class _ProxyCardState extends State<ProxyCard> with ProviderStateMixin {
+class _ProxyCardState extends State<ProxyCard> {
   @override
   Widget build(BuildContext context) {
-    final clashMainNotifier = ClashController.provider.get(owner);
+    final clashMainNotifier = get(ClashController.provider);
     final select = clashMainNotifier.getSelector(widget.itemName);
 
     return InkButton(

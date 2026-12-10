@@ -18,7 +18,7 @@ class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final name = widget.item.showName;
-    final clashConfigNotifier = ConfigsController.provider.get(owner);
+    final clashConfigNotifier = ConfigsController.provider.get(ref);
 
     final updateTime = widget.item.updateTime ?? DateTime.now();
 
@@ -136,7 +136,7 @@ class _Menu extends StatefulWidget {
 }
 
 class _MenuState extends State<_Menu> with ProviderStateMixin {
-  late final configs = ConfigsController.provider.get(owner);
+  late final configs = ConfigsController.provider.get(ref);
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +148,7 @@ class _MenuState extends State<_Menu> with ProviderStateMixin {
           configs.updateConfigData(widget.item);
         }),
         custom(Icons.edit_note_outlined, "Edit", () async {
-          final controller = ConfigsController.provider.get(owner);
+          final controller = ConfigsController.provider.get(ref);
           await Future.delayed(.new(milliseconds: 300));
           final res = await updateOrCreateProfile(true, widget.item);
           if (res == null) return;

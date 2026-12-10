@@ -16,7 +16,7 @@ class ClashConnections extends StatefulWidget {
 class _ClashConnectionsState extends State<ClashConnections>
     with ProviderStateMixin {
   late ClashConnectionController clashConnectionsNotifier =
-      ClashConnectionController.provider.get(owner);
+      ClashConnectionController.provider.get(ref);
   late ScrollController controller;
   final searchController = TextEditingController();
   @override

@@ -2,7 +2,7 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 
 class ProfileScriptController extends ProviderBase {
-  new _(super.owner);
+  new _(super.ref);
   static final provider = InstanceCreator(ProfileScriptController._);
 
   late final scripts = () {

@@ -4,19 +4,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
 
 class ScriptEditController extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(ScriptEditController.new);
 
   String initText = '';
   late final name = () {
-    return titleController.al.text;
+    return titleController.al.value.text;
   }.mount(this);
 
   late final CodeLineEditingController controller;
   String get scriptName => name.value.isEmpty ? 'New Script' : name.value;
 
   late final canPop = () {
-    return name.value == _initName && !controller.al.canUndo;
+
+    return name.value == _initName && !controller.alisten.canUndo;
   }.mount(this);
 
   String? id;

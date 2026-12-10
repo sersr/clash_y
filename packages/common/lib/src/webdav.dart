@@ -500,7 +500,7 @@ class WebDavBackupService {
       await hive.box.flush();
     }
     for (final item in Hives.items) {
-      item.target.refresh(item.key, item.transform);
+      item.refresh();
     }
 
     // 把修改时间对齐成备份里的时间，否则恢复完本机就永远算"更新"，

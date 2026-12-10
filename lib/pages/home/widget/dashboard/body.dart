@@ -2,6 +2,7 @@ import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:clashy/pages/home/widget/dashboard/actions.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nested_scroll_view_plus/nested_scroll_view_plus.dart';
 
@@ -14,8 +15,8 @@ class DashboardBody extends AlStatefulWidget {
   State<DashboardBody> createState() => _DashboardBodyState();
 }
 
-class _DashboardBodyState extends State<DashboardBody> with ProviderStateMixin {
-  late ClashController clashMainNotifier = ClashController.provider.get(owner);
+class _DashboardBodyState extends State<DashboardBody> {
+  late ClashController clashMainNotifier = get(ClashController.provider);
 
   @override
   Widget build(BuildContext context) {

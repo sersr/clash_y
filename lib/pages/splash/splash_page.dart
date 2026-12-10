@@ -37,7 +37,7 @@ class _SplashPageState extends State<SplashPage> with ProviderStateMixin {
 
   @override
   void didChangeDependencies() {
-    ClashController.provider.get(owner);
+    ClashController.provider.get(ref);
     super.didChangeDependencies();
   }
 

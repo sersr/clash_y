@@ -8,7 +8,7 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
 abstract class NopLifecycleNet extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
 
   final cancelToken = CancelToken();
 

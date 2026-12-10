@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:clashy/pages/home/controller/clash_controller.dart';
@@ -5,52 +6,61 @@ import 'package:common/common.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:install_apps/install_apps.dart';
+import 'package:nop/nop.dart';
 
 class ApplicationListController extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(ApplicationListController.new);
+
+  /// Recreating the controller would drop the unsaved whitelist/blacklist
+  /// draft, so a refresh of a dependency keeps this instance and only reloads
+  /// the installed applications.
+  @override
+  bool get singleInstance => true;
 
   final _applications = <InstalledApplication>[].val;
   List<InstalledApplication> get applications => _applications.value;
 
-  final AList<String> whiteList = SettingsHive.allowApplications.value
-      .toList()
-      .val;
-  final AList<String> blackList = SettingsHive.disAllowApplications.value
-      .toList()
-      .val;
-  final mode = SettingsHive.applicationListMode.value.val;
+  // Cached once: reading `SettingsHive.x.value` builds a fresh weak ref on the
+  // shared storage notifier on every call, and [hasChanged] recomputes on each
+  // list mutation.
+  final _storedWhiteList = SettingsHive.allowApplications.val;
+  final _storedBlackList = SettingsHive.disAllowApplications.val;
+  final _storedMode = SettingsHive.applicationListMode.val;
+
+  late final AList<String> whiteList = _storedWhiteList.value.toList().val;
+  late final AList<String> blackList = _storedBlackList.value.toList().val;
+  late final mode = _storedMode.value.val;
 
   final showSystemApps = false.val;
   final showNoInternetApps = false.val;
 
-  late final _isSellectAll = () {
-    final list = selectedPackages;
-    if (list.isEmpty) {
+  late final _isSelectedAll = () {
+    final selected = selectedPackages;
+    if (selected.isEmpty) {
       return false;
     }
-    final va = _filtedApplications.value.every(
-      (e) => list.contains(e.packageName),
-    );
-    return va;
+    final visible = _filteredApplications.value;
+    if (visible.isEmpty) {
+      return false;
+    }
+    return visible.every((e) => selected.contains(e.packageName));
   }.mount(this);
 
-  bool get isSellectAll => _isSellectAll.value;
+  bool get isSelectedAll => _isSelectedAll.value;
 
   late final _selectedPackages = () {
     final v = mode.value;
-    final list = switch (v) {
-      .none => const <String>[],
-      .blackList => blackList.value,
-      .whiteList => whiteList.value,
+    return switch (v) {
+      .none => const <String>{},
+      .blackList => Set<String>.unmodifiable(blackList.value),
+      .whiteList => Set<String>.unmodifiable(whiteList.value),
     };
-
-    return list;
   }.mount(this);
 
-  List<String> get selectedPackages => _selectedPackages.value;
+  Set<String> get selectedPackages => _selectedPackages.value;
 
-  late final _filtedApplications = () {
+  late final _filteredApplications = () {
     final query = searchText.trim().toLowerCase();
     var showSys = showSystemApps.value;
     var showNo = showNoInternetApps.value;
@@ -68,7 +78,7 @@ class ApplicationListController extends ProviderBase {
   }.mount(this);
 
   List<InstalledApplication> get visibleApplications =>
-      _filtedApplications.value;
+      _filteredApplications.value;
 
   final _loading = true.val;
   bool get loading => _loading.value;
@@ -80,15 +90,13 @@ class ApplicationListController extends ProviderBase {
   String? get loadError => _loadError.value;
 
   late final hasChanged = () {
-    final cacheBlack = SettingsHive.disAllowApplications.value;
-    if (!equal.equals(cacheBlack, blackList.value)) {
+    if (!equal.equals(_storedBlackList.value, blackList.value)) {
       return true;
     }
-    final cacheWhite = SettingsHive.allowApplications.value;
-    if (!equal.equals(cacheWhite, whiteList.value)) {
+    if (!equal.equals(_storedWhiteList.value, whiteList.value)) {
       return true;
     }
-    return mode.value != SettingsHive.applicationListMode.value;
+    return mode.value != _storedMode.value;
   }.mount(this);
 
   int _loadGeneration = 0;
@@ -100,12 +108,19 @@ class ApplicationListController extends ProviderBase {
     super.onInit();
     listener = .new(
       onResume: () {
-        if (applications.length < 2) {
+        if (_loadError.value != null || applications.isEmpty) {
           loadApplications();
         }
       },
     );
     loadApplications();
+  }
+
+  @override
+  void onReCreate() {
+    // Runs inside whatever read triggered the recreate (usually a build), so
+    // defer: loadApplications notifies `_loading` synchronously.
+    scheduleMicrotask(loadApplications);
   }
 
   Future<void> loadApplications() async {
@@ -127,7 +142,8 @@ class ApplicationListController extends ProviderBase {
 
       if (generation != _loadGeneration) return;
       _applications.value = result.toList();
-    } catch (_) {
+    } catch (e, s) {
+      Log.e('load installed applications failed: $e\n$s');
       if (generation != _loadGeneration) return;
       _loadError.value = 'Could not load installed applications.';
     }
@@ -135,26 +151,23 @@ class ApplicationListController extends ProviderBase {
     _loading.value = false;
   }
 
+  /// The list the current [mode] edits, `null` when no list is active.
+  AList<String>? get _activeList {
+    return switch (mode.value) {
+      .none => null,
+      .blackList => blackList,
+      .whiteList => whiteList,
+    };
+  }
+
   void selectAll() {
-    switch (mode.value) {
-      case .whiteList:
-        final list = whiteList.value;
-        final newList = {
-          ...list,
-          ...visibleApplications.map((e) => e.packageName),
-        }.toList();
-        newList.sort();
-        whiteList.value = newList;
-      case .blackList:
-        final list = blackList.value;
-        final newList = {
-          ...list,
-          ...visibleApplications.map((e) => e.packageName),
-        }.toList();
-        newList.sort();
-        blackList.value = newList;
-      case .none:
-    }
+    final list = _activeList;
+    if (list == null) return;
+    final newList = {
+      ...list.value,
+      ...visibleApplications.map((e) => e.packageName),
+    }.toList()..sort();
+    list.value = newList;
   }
 
   void saveAndReload() {
@@ -163,38 +176,29 @@ class ApplicationListController extends ProviderBase {
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = ClashController.provider.get(owner);
-    controller.restart();
+    final controller = ClashController.provider.get(ref);
+    controller.restart().catchError((Object e, StackTrace s) {
+      Log.e('restart clash after application list change failed: $e\n$s');
+    });
   }
 
   bool get _clearable {
-    return searchText.trim().isEmpty &&
-        showSystemApps.value &&
-        showNoInternetApps.value;
+    if (searchText.trim().isNotEmpty) return false;
+    final all = applications;
+    if (all.isEmpty) return false;
+    return visibleApplications.length == all.length;
   }
 
   void removeSelectApps() {
-    switch (mode.value) {
-      case .whiteList:
-        final list = whiteList;
-        if (_clearable) {
-          list.clear();
-        } else {
-          final removed = visibleApplications.map((e) => e.packageName);
-          list.removeWhere((e) => removed.contains(e));
-        }
-        list.sort();
-      case .blackList:
-        final list = blackList;
-        if (_clearable) {
-          list.clear();
-        } else {
-          final removed = visibleApplications.map((e) => e.packageName);
-          list.removeWhere((e) => removed.contains(e));
-        }
-        list.sort();
-      case .none:
+    final list = _activeList;
+    if (list == null) return;
+    if (_clearable) {
+      list.clear();
+      return;
     }
+    final removed = visibleApplications.map((e) => e.packageName).toSet();
+    list.removeWhere(removed.contains);
+    list.sort();
   }
 
   void setShowSystemApps(bool value) {
@@ -211,20 +215,12 @@ class ApplicationListController extends ProviderBase {
   }
 
   void toggleApplication(String packageName) {
-    switch (mode.value) {
-      case .whiteList:
-        if (whiteList.contains(packageName)) {
-          whiteList.remove(packageName);
-        } else {
-          whiteList.add(packageName);
-        }
-      case .blackList:
-        if (blackList.contains(packageName)) {
-          blackList.remove(packageName);
-        } else {
-          blackList.add(packageName);
-        }
-      case .none:
+    final list = _activeList;
+    if (list == null) return;
+    if (list.contains(packageName)) {
+      list.remove(packageName);
+    } else {
+      list.add(packageName);
     }
   }
 

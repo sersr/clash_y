@@ -16,7 +16,7 @@ class ClashProfiles extends StatefulWidget {
 
 class _ClashProfilesState extends State<ClashProfiles> with ProviderStateMixin {
   late ConfigsController clashConfigNotifier = ConfigsController.provider.get(
-    owner,
+    ref,
   );
 
   late TextEditingController textEditingController;

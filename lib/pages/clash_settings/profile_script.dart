@@ -33,7 +33,7 @@ class _ProfileScriptPageState extends State<ProfileScriptPage>
 
   late final ProfileScriptController controller = ProfileScriptController
       .provider
-      .get(owner);
+      .get(ref);
 
   Widget body(BuildContext context) {
     final addW = InkButton(

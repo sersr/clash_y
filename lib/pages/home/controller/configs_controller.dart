@@ -10,18 +10,18 @@ import '../../../event/update_profile.dart';
 import 'clash_controller.dart';
 
 class ConfigsController extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(ConfigsController.new);
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get(owner);
-  late final ClashController clash = ClashController.provider.get(owner);
+  late final ClashEvent clashEvent = ClashEvent.provider.get(ref);
+  late final ClashController clash = ClashController.provider.get(ref);
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
 
-  final AMap<String, Profile> profiles = BaseConfig.profiles.val.al;
+  final AMap<String, Profile> profiles = BaseConfig.profiles.val.aMap;
   bool isCurrent(Profile profile) {
-    return BaseConfig.currentProfileData.value.isCurrent(profile);
+    return BaseConfig.currentProfileData.get(ref).isCurrent(profile);
   }
 
   @override

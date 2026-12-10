@@ -1,13 +1,13 @@
 import 'package:clashy/pages/home/settings.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'clash_config_url.dart';
 import 'clash_connections.dart';
-import 'widget/dashboard/clash_home.dart';
 import 'controller/clash_connection_controller.dart';
-import 'controller/clash_controller.dart';
+import 'widget/dashboard/clash_home.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -16,10 +16,10 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> with ProviderStateMixin {
-  late ClashController clashMainNotifier = ClashController.provider.get(owner);
-  late ClashConnectionController clashConnectionsNotifier =
-      ClashConnectionController.provider.get(owner);
+class _HomeState extends State<Home> {
+  late ClashConnectionController clashConnectionsNotifier = get(
+    ClashConnectionController.provider,
+  );
 
   final index = 0.val;
 

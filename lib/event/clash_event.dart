@@ -12,7 +12,7 @@ import 'package:nop/nop.dart';
 import '../pages/home/widget/dashboard/ip_addr.dart';
 
 final class ClashEvent extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(ClashEvent.new);
 
   String get appConfigPath => G.appConfigPath;
@@ -103,7 +103,7 @@ final class ClashEvent extends ProviderBase {
 
   late final _currentProfile = () async {
     final path = await _initConfig();
-    return BaseConfig.currentProfileData.value.toClashProfile(path);
+    return BaseConfig.currentProfileData.get(ref).toClashProfile(path);
   }.mount(this);
 
   /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。
@@ -171,7 +171,7 @@ final class ClashEvent extends ProviderBase {
   /// 按它来，不写的话改了设置也只在这一轮内存里生效。
   Future<void> _writeSettings() async {
     if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
-    await syncConfigDotYaml(BaseConfig.currentProfileData.value);
+    await syncConfigDotYaml(BaseConfig.currentProfileData.get(ref));
   }
 
   Future<void> _reloadEngine(ClashProfile profile) async {
@@ -302,8 +302,8 @@ final class ClashEvent extends ProviderBase {
       }
 
       if (profile.id case var id?
-          when BaseConfig.profiles.val.al.containsKey(id)) {
-        BaseConfig.profiles.val.al[id] = profile;
+          when BaseConfig.profiles.val.aMap.containsKey(id)) {
+        BaseConfig.profiles.val.aMap[id] = profile;
       }
       return true;
     });

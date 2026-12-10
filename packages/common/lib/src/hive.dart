@@ -77,10 +77,10 @@ enum BaseConfig<T> with StorageEnum<T> {
     }
   }
 
-  static final currentProfileData = (() {
-    final id = currentProfile.value;
-    return profiles.value[id] ?? Profile();
-  }).mount(.zero);
+  static final currentProfileData = InstanceCreator((ref) {
+    final id = currentProfile.get(ref);
+    return profiles.get(ref)[id] ?? Profile();
+  });
 }
 
 enum WindowHive<T> with StorageEnum<T> {

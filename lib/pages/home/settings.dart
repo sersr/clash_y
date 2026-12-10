@@ -35,7 +35,7 @@ class _SettingsState extends State<Settings> with ProviderStateMixin {
                   label: 'Unregister service',
                   onTap: () {
                     final ClashController controller = ClashController.provider
-                        .get(owner);
+                        .get(ref);
                     controller.uninstall();
                   },
                 ),

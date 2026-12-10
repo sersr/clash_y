@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:nop/utils.dart';
 
 final class StorageTransform {
@@ -60,42 +60,45 @@ mixin StorageMixinHive on StorageMixin {
   }
 }
 
-/// [val] 使用方式：
-/// 由于 Global 中是弱引用，如果其他地方没有强引用的话，这个对象那个就会被释放，
-/// 重新获取的的话，之前的监听就没办法生效了，推荐使用方式：
-///
-/// 1. 如果要使用 [val].[Listenable.addListener] 需要直接创建引用：
-///   final value = Enum.val;
-///
-/// 2. 可以使用[AlScope] 这种方式，可以载入到管理器中，也会有强引用
 mixin StorageEnum<D> on Enum {
   StorageMixin get target;
+  D get value => val.value;
+  set value(D v) => val.value = v;
 
-  D get value {
-    final v = val;
-    if (v is D) {
-      return v as D;
-    }
-    return v.value;
+  D get(Ref ref) => valOwner(ref).value;
+
+  void setValue(Ref? ref, D value) {
+    valOwner(ref).value = value;
   }
 
-  AutoValueNotifier<D> get val {
-    return target.readLate<D>(key, _transform) as AutoValueNotifier<D>;
+  void refresh() {
+    final cache = _storage.value(key: this) as StrongValueNotifier<D>?;
+    target.readLate<D>(key, _transform, notifier: cache)
+        as AutoValueNotifier<D>;
+  }
+
+  static final _storage =
+      InstanceCreatorParams<StrongValueNotifier, StorageEnum>(
+        (ref) => ref.params._getVal(),
+      );
+
+  AutoValueNotifier<D> get val => valOwner();
+
+  AutoValueNotifier<D> valOwner([Ref? ref]) {
+    return .new(
+      _storage.ref(this, ref: ref, key: this) as StrongValueNotifier<D>,
+    );
+  }
+
+  StrongValueNotifier<D> _getVal() {
+    return target.readLate<D>(key, _transform) as StrongValueNotifier<D>;
   }
 
   dynamic get key => this;
 
   StorageTransform _transform() => transform;
 
-  set value(D value) {
-    val.value = value;
-  }
-
   StorageTransform get transform;
-
-  bool reset() {
-    return target.resetSelf(key);
-  }
 }
 
 mixin StorageEnumV<D, T> on StorageEnum<D> {
@@ -104,56 +107,12 @@ mixin StorageEnumV<D, T> on StorageEnum<D> {
   }
 
   Object keyArg(T arg) => key;
-
-  void resetArg(T arg) {
-    target.resetSelf(keyArg(arg));
-  }
 }
 
 mixin StorageMixin {
   dynamic get(Object key);
   Future<void> delete(Object key);
   Future<void> put(Object key, dynamic data);
-
-  bool resetSelf(Object key) {
-    final item = _weekRef[key];
-    if (item == null) return false;
-    final target = item.value.target;
-    target?.value = item.defaultValue;
-    return true;
-  }
-
-  void reset() {
-    for (var item in _weekRef.values) {
-      final target = item.value.target;
-      target?.value = item.defaultValue;
-    }
-  }
-
-  void refresh(Object key, StorageTransform transform) {
-    if (_weekRef[key] case _Wrapper(
-      value: WeakReference(target: ValueNotifier target),
-    )) {
-      target.value = _read<dynamic>(key, transform) ?? transform.defaultValue;
-    }
-  }
-
-  static final _weekRef = <Object, _Wrapper>{};
-
-  static final _finalizer = Finalizer<Object>((v) {
-    _weekRef.remove(v);
-  });
-
-  static void _wrap(Object key, dynamic obx, dynamic defaultValue) {
-    final old = _weekRef[key];
-    if (old != null) {
-      _finalizer.detach(old);
-    }
-
-    final wrapper = _Wrapper(obx, defaultValue);
-    _weekRef[key] = wrapper;
-    _finalizer.attach(obx, key, detach: wrapper);
-  }
 
   static T? wrapSync<T>(T? Function() body) {
     try {
@@ -164,28 +123,22 @@ mixin StorageMixin {
     return null;
   }
 
-  AV<T> readDef<T>(Object key, StorageTransform transform) {
-    return read<T>(key, transform) as AV<T>;
-  }
-
-  AV<T?> read<T>(Object key, StorageTransform transform) {
-    return readLate<T>(key, () => transform);
-  }
-
-  AV<T?> readLate<T>(Object key, StorageTransform Function() transform) {
-    if (StorageMixin._weekRef[key] case _Wrapper(
-      value: WeakReference(target: ValueNotifier<T?> target),
-    )) {
-      return target.al;
-    }
-
+  StrongValueNotifier<T?> readLate<T>(
+    Object key,
+    StorageTransform Function() transform, {
+    StrongValueNotifier<T?>? notifier,
+  }) {
     final t = transform();
 
     final v = _read<T>(key, t) ?? t.defaultValue;
-    ValueNotifier<T?> obx;
+    if (notifier case var n?) {
+      n.value = v;
+      return n;
+    }
 
+    StrongValueNotifier<T?> obx;
     if (v != null) {
-      obx = ValueNotifier<T>(v);
+      obx = StrongValueNotifier<T>(v);
     } else {
       obx = .new(v);
     }
@@ -193,9 +146,8 @@ mixin StorageMixin {
     obx.addListener(() {
       _saveData(key, obx.value);
     });
-    StorageMixin._wrap(key, obx, t.defaultValue);
 
-    return obx.al;
+    return obx;
   }
 
   T? _read<T>(Object key, StorageTransform transform) {
@@ -223,9 +175,31 @@ mixin StorageMixin {
   }
 }
 
-class _Wrapper {
-  _Wrapper(ValueNotifier value, this.defaultValue)
-    : value = WeakReference(value);
-  final WeakReference<ValueNotifier> value;
-  final dynamic defaultValue;
+extension AutoWrapxExt<D extends Object?> on ValueNotifier<D> {
+  AutoValueNotifier<D> get alx {
+    return .new(this);
+  }
+}
+
+class StrongxValueNotifier<T extends Object?> extends ValueNotifier<T> {
+  new(super._value);
+
+  final _strongList = <Object>{};
+
+  void addStrong(Object strong) {
+    if (_disposed) return;
+    _strongList.add(strong);
+    final s = StrongxValueNotifier('11');
+    s.al;
+  }
+
+  var _disposed = false;
+  @override
+  void dispose() {
+    if (!_disposed) {
+      _disposed = true;
+      _strongList.clear();
+    }
+    super.dispose();
+  }
 }

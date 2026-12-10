@@ -1,6 +1,7 @@
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
+import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ScriptSelect extends StatefulWidget {
@@ -11,7 +12,7 @@ class ScriptSelect extends StatefulWidget {
 }
 
 final class _Controller extends ProviderBase {
-  new(super.owner);
+  new(super.ref);
   static final provider = InstanceCreator(_Controller.new);
 
   AV<ProfileScriptModel?> selected = .val(null);
@@ -21,7 +22,7 @@ final class _Controller extends ProviderBase {
 }
 
 class _ScriptSelectState extends State<ScriptSelect> with ProviderStateMixin {
-  late final controller = _Controller.provider.get(owner);
+  late final controller = _Controller.provider.get(ref);
   @override
   void initState() {
     controller.selected.value = widget.current;
@@ -114,8 +115,8 @@ class _ScriptItemWidget extends StatelessWidget {
     return body.cs;
   }
 
-  Widget body(BuildContext context, ProviderOwner owner) {
-    final _Controller controller = _Controller.provider.get(owner);
+  Widget body(BuildContext context) {
+    final _Controller controller = context.get(_Controller.provider);
     final isSelected = controller.selected.value?.id == item.id;
     final nameW = Text(
       item.scriptName,
