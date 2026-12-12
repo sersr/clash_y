@@ -13,10 +13,10 @@ class ClashConnections extends StatefulWidget {
   State<ClashConnections> createState() => _ClashConnectionsState();
 }
 
-class _ClashConnectionsState extends State<ClashConnections>
-    with ProviderStateMixin {
-  late ClashConnectionController clashConnectionsNotifier =
-      ClashConnectionController.provider.get(ref);
+class _ClashConnectionsState extends State<ClashConnections> {
+  ClashConnectionController get clashConnectionsNotifier =>
+      ClashConnectionController.provider.watch(context);
+
   late ScrollController controller;
   final searchController = TextEditingController();
   @override
@@ -69,19 +69,18 @@ class _ClashConnectionsState extends State<ClashConnections>
         focusedBorder: border,
         isDense: true,
         contentPadding: .symmetric(vertical: 10, horizontal: 12),
-        suffixIcon: Cs(
-          () => searchController.al.value.text.isEmpty
-              ? const SizedBox()
-              : Container(
-                  padding: .only(right: 6.w),
-                  child: GestureDetector(
-                    onTap: () {
-                      searchController.clear();
-                    },
-                    child: Icon(Icons.clear, size: 20, color: Colors.grey),
-                  ),
-                ),
-        ),
+        suffixIcon: ((BuildContext context) =>
+            searchController.al.watch(context).text.isEmpty
+                ? const SizedBox()
+                : Container(
+                    padding: .only(right: 6.w),
+                    child: GestureDetector(
+                      onTap: () {
+                        searchController.clear();
+                      },
+                      child: Icon(Icons.clear, size: 20, color: Colors.grey),
+                    ),
+                  )).ns,
       ),
     );
 
@@ -100,9 +99,11 @@ class _ClashConnectionsState extends State<ClashConnections>
               child: SafeArea(bottom: false, child: search),
             ),
             Expanded(
-              child: ((context) {
-                final data = clashConnectionsNotifier.connections;
-                final search = searchController.al.value.text.trim();
+              child: ((BuildContext context) {
+                final data = clashConnectionsNotifier.connectionsRaw.watch(
+                  context,
+                );
+                final search = searchController.al.watch(context).text.trim();
                 var connections = data?.connections ?? const [];
                 if (search.isNotEmpty) {
                   connections = connections.where((item) {
@@ -198,7 +199,7 @@ class _ClashConnectionsState extends State<ClashConnections>
                       SliverToBoxAdapter(child: bottom.verticalSpace),
                   ],
                 );
-              }).cs,
+              }).ns,
             ),
           ],
         ),

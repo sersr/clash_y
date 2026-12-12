@@ -3,7 +3,6 @@ import 'package:clashy/pages/home/widget/setting_item.dart';
 import 'package:clashy/pages/webdav_backup/controller/webdav_backup_controller.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class WebDavBackupPage extends StatefulWidget {
@@ -14,7 +13,8 @@ class WebDavBackupPage extends StatefulWidget {
 }
 
 class _WebDavBackupPageState extends State<WebDavBackupPage> {
-  late final controller = get(WebDavBackupController.provider);
+  WebDavBackupController get controller =>
+      WebDavBackupController.provider.watch(context);
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +55,11 @@ class _WebDavBackupPageState extends State<WebDavBackupPage> {
         SettingDecoration(
           child: Column(
             children: [
-              Cs(
-                () => SettingItem(
-                  label: 'Automatic daily sync',
-                  enabled: controller.autoSync.value,
-                  onTap: controller.toggleAutoSync,
-                ),
-              ),
+              ((BuildContext context) => SettingItem(
+                    label: 'Automatic daily sync',
+                    enabled: controller.autoSync.watch(context),
+                    onTap: controller.toggleAutoSync,
+                  )).ns,
               const SettingDiv(),
               SettingItem(
                 label: 'Save settings',
@@ -114,9 +112,9 @@ class _WebDavBackupPageState extends State<WebDavBackupPage> {
           ),
         ),
         12.verticalSpace,
-        Cs(() {
-          final message = controller.status.value;
-          final busy = controller.busy.value;
+        ((BuildContext context) {
+          final message = controller.status.watch(context);
+          final busy = controller.busy.watch(context);
           if (message.isEmpty && !busy) return const SizedBox.shrink();
           return Padding(
             padding: EdgeInsets.symmetric(horizontal: 20.w),
@@ -134,7 +132,7 @@ class _WebDavBackupPageState extends State<WebDavBackupPage> {
               ],
             ),
           );
-        }),
+        }).ns,
       ],
     );
 

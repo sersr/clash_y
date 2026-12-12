@@ -10,33 +10,46 @@ import '../../../event/update_profile.dart';
 import 'clash_controller.dart';
 
 class ConfigsController extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(ConfigsController.new);
-
-  late final ClashEvent clashEvent = ClashEvent.provider.get(ref);
-  late final ClashController clash = ClashController.provider.get(ref);
+  new();
+  static final provider = InstanceCreator((ref) => ConfigsController());
+  ClashEvent get clashEvent => ClashEvent.provider.hold(ref).value;
+  ClashController get clash => ClashController.provider.hold(ref).value;
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
 
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.aMap;
+
+  /// 自持的监听 ref：资料表或运行状态变化时重排定时器，不重建 controller。
+  late final _profilesRef = Ref.providerRef(onChanged: _syncAutoUpdates);
+  late final _runningRef = Ref.providerRef(onChanged: _syncAutoUpdates);
+
   bool isCurrent(Profile profile) {
-    return BaseConfig.currentProfileData.get(ref).isCurrent(profile);
+    return (profile.id ?? '') == BaseConfig.currentProfile.value;
   }
+
+  /// 每个 profile id 一个 bool 槽位。
+  ///
+  /// key 用 id 而不是 [Profile]：`Profile` 的 `==` 包含 `updateTime`/`download`
+  /// 这些会变的字段，profiles 一刷新同一个 id 就成了新 key，旧槽位还会留着
+  /// 读取者的 ref，监听者会随刷新次数累积。
+  late final isCurrentHandle = InstanceCreatorParams<bool, String>((ref) {
+    return ref.params == BaseConfig.currentProfile.value;
+  });
 
   @override
   void onInit() {
     super.onInit();
-    profiles.addListener(_syncAutoUpdates);
+    profiles.hold(_profilesRef);
     _syncAutoUpdates();
 
-    clash.isRunningRaw.addListener(_syncAutoUpdates);
+    clash.isRunningRaw.hold(_runningRef);
   }
 
   @override
   void onDispose() {
-    profiles.removeListener(_syncAutoUpdates);
-    clash.isRunningRaw.removeListener(_syncAutoUpdates);
+    _profilesRef.dispose();
+    _runningRef.dispose();
     _closeTimer();
     super.onDispose();
   }
@@ -146,9 +159,9 @@ class ConfigsController extends ProviderBase {
   Future<void> reloadConfig(Profile profile) async {
     BaseConfig.currentProfile.value = profile.id ?? '';
 
-    await clashEvent.reloadConfigs(profile);
+    // await clashEvent.reloadConfigs(profile);
     await release(const Duration(milliseconds: 300));
-    sync(profile);
+    // sync(profile);
   }
 
   Future<void> updateConfigData(Profile profile, {bool refresh = true}) async {

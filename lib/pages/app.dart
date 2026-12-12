@@ -30,7 +30,7 @@ class _ClashAppState extends State<ClashApp> {
       darkTheme: ThemeData.dark().copyWith(
         extensions: [AppColorsType.dark.colors],
       ),
-      themeMode: AppSettings.themeMode.value,
+      themeMode: AppSettings.themeMode.watch(context),
       shortcuts: {
         SingleActivator(
           LogicalKeyboardKey.keyW,
@@ -55,7 +55,7 @@ class _ClashAppState extends State<ClashApp> {
 
   @override
   Widget build(BuildContext context) {
-    return _build.cs;
+    return _build.ns;
   }
 }
 

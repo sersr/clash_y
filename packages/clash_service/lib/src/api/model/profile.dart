@@ -51,9 +51,8 @@ class Profile with Equatable {
     return DateTime.now().difference(lastUpdateTime).inMinutes >= interval;
   }
 
-  bool isCurrent(Profile profile) {
-    if (identical(this, profile)) return true;
-    return id == profile.id;
+  bool isCurrent(String? id) {
+    return id == this.id;
   }
 
   String get used {

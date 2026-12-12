@@ -12,8 +12,8 @@ import 'package:nop/nop.dart';
 import '../pages/home/widget/dashboard/ip_addr.dart';
 
 final class ClashEvent extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(ClashEvent.new);
+  new();
+  static final provider = InstanceCreator((ref) => ClashEvent());
 
   String get appConfigPath => G.appConfigPath;
   String get unixSocketPath => G.unixSocketPath;
@@ -23,13 +23,23 @@ final class ClashEvent extends ProviderBase {
     unixSocketPath: G.unixSocketPath,
   );
 
-  final _listenable = Listenable.merge([
-    SettingsHive.mixedPort.val,
-    SettingsHive.allowLan.val,
-    SettingsHive.ipv6.val,
-    SettingsHive.logLevel.val,
-    SettingsHive.tunStack.val,
-  ]);
+  final _mixedPort = SettingsHive.mixedPort.val;
+  final _allowLan = SettingsHive.allowLan.val;
+  final _ipv6 = SettingsHive.ipv6.val;
+  final _logLevel = SettingsHive.logLevel.val;
+  final _tunStack = SettingsHive.tunStack.val;
+
+  /// 自持的监听 ref：任一设置变化都合并成一次 [scheduleApply]。
+  late final _settingsRef = Ref.providerRef(onChanged: scheduleApply);
+
+  /// 5 个设置项都 [Ref] 到同一个 ref 上，写法和顺序与旧版合并监听一致。
+  void _holdSettings(Ref ref) {
+    _mixedPort.hold(ref);
+    _allowLan.hold(ref);
+    _ipv6.hold(ref);
+    _logLevel.hold(ref);
+    _tunStack.hold(ref);
+  }
 
   void updateMode(SettingMode mode) {
     if (SettingsHive.mode.value == mode) return;
@@ -44,7 +54,7 @@ final class ClashEvent extends ProviderBase {
 
   @override
   void onInit() {
-    _listenable.addListener(scheduleApply);
+    _holdSettings(_settingsRef);
     _createTimer();
     _applifecle = .new(
       onHide: () {
@@ -68,7 +78,7 @@ final class ClashEvent extends ProviderBase {
 
   @override
   void onDispose() {
-    _listenable.removeListener(scheduleApply);
+    _settingsRef.dispose();
     _applyTimer?.cancel();
     _applyTimer = null;
     _applifecle?.dispose();
@@ -89,22 +99,22 @@ final class ClashEvent extends ProviderBase {
     }
   }
 
-  late final ipInfo = () async {
-    _listenable.al;
+  late final ipInfo = NotifierRefAsync<IPInfo>(((Ref ref) async {
+    _holdSettings(ref);
     await Future.delayed(const Duration(seconds: 1));
     final info = await IpAddr.getIpInfo();
     return info;
-  }.mount(this, retryDuration: const Duration(seconds: 10));
+  }), retryDuration: const Duration(seconds: 10));
 
   Future<ClashProfile> currentClashProfile() => _currentProfile.valueAsync;
 
   Future<String> _initConfig() =>
       initConfigPath((profile) => reloadConfigs(profile));
 
-  late final _currentProfile = () async {
+  late final _currentProfile = ((Ref ref) async {
     final path = await _initConfig();
-    return BaseConfig.currentProfileData.get(ref).toClashProfile(path);
-  }.mount(this);
+    return BaseConfig.currentProfileData.hold(ref).value.toClashProfile(path);
+  }).val;
 
   /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。
   ///
@@ -171,7 +181,7 @@ final class ClashEvent extends ProviderBase {
   /// 按它来，不写的话改了设置也只在这一轮内存里生效。
   Future<void> _writeSettings() async {
     if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
-    await syncConfigDotYaml(BaseConfig.currentProfileData.get(ref));
+    await syncConfigDotYaml(BaseConfig.currentProfileData.read());
   }
 
   Future<void> _reloadEngine(ClashProfile profile) async {

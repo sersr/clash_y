@@ -14,13 +14,14 @@ class DashboardAction extends StatefulWidget {
 }
 
 class _DashboardActionState extends State<DashboardAction>
-    with SingleTickerProviderStateMixin, ProviderStateMixin {
-  late ClashController controller = ClashController.provider.get(ref);
+    with SingleTickerProviderStateMixin {
+  ClashController get controller => ClashController.provider.watch(context);
   late TabController tabController;
 
-  // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.addListener 的话，
+  // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.hold(...) 的话，
   // 对象被回收后监听就挂在了一个再也拿不到的对象上（见 StorageEnum 的注释）。
   late final mode = SettingsHive.mode.val;
+  late final _modeRef = Ref.providerRef(onChanged: updateTabController);
 
   @override
   void initState() {
@@ -29,7 +30,7 @@ class _DashboardActionState extends State<DashboardAction>
       initialIndex: mode.value.index,
       vsync: this,
     );
-    mode.addListener(updateTabController);
+    mode.hold(_modeRef);
     super.initState();
   }
 
@@ -40,7 +41,7 @@ class _DashboardActionState extends State<DashboardAction>
   @override
   void dispose() {
     tabController.dispose();
-    mode.removeListener(updateTabController);
+    _modeRef.dispose();
     super.dispose();
   }
 
@@ -48,71 +49,81 @@ class _DashboardActionState extends State<DashboardAction>
   Widget build(BuildContext context) {
     final clashTunEnabled = buildAction(
       'TUN',
-      () => SettingsHive.tunEnabled.value,
+      (context) => SettingsHive.tunEnabled.watch(context),
       (v) => SettingsHive.tunEnabled.value = v,
     );
-    final vpnStatusW = buildStatus(() => controller.isRunning);
+    final vpnStatusW = buildStatus(
+      (context) => controller.isRunningRaw.watch(context),
+    );
 
-    final mode = () {
-      return SizedBox(
-        width: double.infinity,
-        child: AxisTabBar(
-          controller: tabController,
-          isScrollable: true,
-          indicatorWeight: 2,
-          dividerHeight: 0,
-          axis: .vertical,
-          tabAlignment: .center,
-          labelPadding: .symmetric(vertical: 2),
-          indicator: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(borderRadius: .circular(20)),
-            color: Colors.blue,
-          ),
-          labelStyle: .new(
-            color: Colors.white,
-            fontSize: 14.sp,
-            fontWeight: .w500,
-          ),
-          unselectedLabelStyle: .new(
-            color: Color(0xFF333333),
-            fontSize: 14,
-            fontWeight: .w500,
-          ),
-          overlayColor: WidgetStatePropertyAll(Colors.transparent),
-          indicatorSize: .tab,
-          tabs: [
-            for (var item in SettingMode.values)
-              SizedBox(
-                width: double.infinity,
-                child: Text(item.showName, textAlign: .center),
-              ),
-          ],
-          onTap: (index) {
-            controller.clashEvent.updateMode(
-              SettingMode.values[index % SettingMode.values.length],
-            );
-          },
+    final mode = SizedBox(
+      width: double.infinity,
+      child: AxisTabBar(
+        controller: tabController,
+        isScrollable: true,
+        indicatorWeight: 2,
+        dividerHeight: 0,
+        axis: .vertical,
+        tabAlignment: .center,
+        labelPadding: .symmetric(vertical: 2),
+        indicator: ShapeDecoration(
+          shape: RoundedSuperellipseBorder(borderRadius: .circular(20)),
+          color: Colors.blue,
         ),
-      );
-    }.cs;
+        labelStyle: .new(
+          color: Colors.white,
+          fontSize: 14.sp,
+          fontWeight: .w500,
+        ),
+        unselectedLabelStyle: .new(
+          color: Color(0xFF333333),
+          fontSize: 14,
+          fontWeight: .w500,
+        ),
+        overlayColor: WidgetStatePropertyAll(Colors.transparent),
+        indicatorSize: .tab,
+        tabs: [
+          for (var item in SettingMode.values)
+            SizedBox(
+              width: double.infinity,
+              child: Text(item.showName, textAlign: .center),
+            ),
+        ],
+        onTap: (index) {
+          controller.clashEvent.updateMode(
+            SettingMode.values[index % SettingMode.values.length],
+          );
+        },
+      ),
+    );
 
-    final vpnBtn = () {
-      final isLoading = controller.isLoading;
-      final isRunning = controller.isRunning;
+    final vpnBtn = ListenableBuilder(
+      listenable: controller.loading,
+      builder: (context, _) => ((BuildContext context) {
+        final isLoading = controller.isLoading;
+        final isRunning = controller.isRunningRaw.watch(context);
 
-      Widget child = Icon(Icons.pause_sharp, size: 20, color: Colors.white);
-      if (isLoading) {
-        child = SizedBox(
-          width: 20,
-          height: 20,
-          child: FittedBox(
-            fit: .scaleDown,
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
+        Widget child = Icon(
+          Icons.pause_sharp,
+          size: 20,
+          color: Colors.white,
         );
-      } else if (!isRunning) {
-        child = Icon(Icons.play_arrow_sharp, size: 20, color: Colors.white);
-      }
+        if (isLoading) {
+          child = SizedBox(
+            width: 20,
+            height: 20,
+            child: FittedBox(
+              fit: .scaleDown,
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+          );
+        } else if (!isRunning) {
+          child = Icon(
+            Icons.play_arrow_sharp,
+            size: 20,
+            color: Colors.white,
+          );
+        }
 
       return GestureDetector(
         onTap: () {
@@ -141,9 +152,10 @@ class _DashboardActionState extends State<DashboardAction>
           child: child,
         ),
       );
-    }.cs;
+      }).ns,
+    );
 
-    Widget body = () {
+    Widget body = ((BuildContext context) {
       final ipInfo = controller.ipInfo;
       final country = Text(
         ipInfo?.countryName ?? '---',
@@ -193,7 +205,7 @@ class _DashboardActionState extends State<DashboardAction>
           Expanded(child: content),
         ],
       );
-    }.cs;
+    }).ns;
 
     body = Container(
       decoration: BoxDecoration(
@@ -264,16 +276,16 @@ class _DashboardActionState extends State<DashboardAction>
 
   Widget buildAction(
     String label,
-    bool Function() value,
+    bool Function(BuildContext) value,
     void Function(bool v) onChanged,
   ) {
-    Widget action = () {
+    Widget action = ((BuildContext context) {
       return SizedBox(
         height: 32,
         child: FittedBox(
           fit: .scaleDown,
           child: CupertinoSwitch(
-            value: value(),
+            value: value(context),
             activeTrackColor: Colors.blue,
             inactiveTrackColor: const Color.fromARGB(255, 232, 232, 232),
             inactiveThumbColor: const Color.fromARGB(255, 115, 115, 115),
@@ -282,7 +294,7 @@ class _DashboardActionState extends State<DashboardAction>
           ),
         ),
       );
-    }.cs;
+    }).ns;
 
     action = Container(
       decoration: ShapeDecoration(
@@ -316,9 +328,9 @@ class _DashboardActionState extends State<DashboardAction>
     return action;
   }
 
-  Widget buildStatus(bool Function() value) {
-    return () {
-      final v = value();
+  Widget buildStatus(bool Function(BuildContext) value) {
+    return ((BuildContext context) {
+      final v = value(context);
       return Row(
         mainAxisSize: .min,
         spacing: 10,
@@ -344,6 +356,6 @@ class _DashboardActionState extends State<DashboardAction>
           ),
         ],
       );
-    }.cs;
+    }).ns;
   }
 }

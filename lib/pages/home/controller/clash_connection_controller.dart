@@ -6,12 +6,17 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
 class ClashConnectionController extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(ClashConnectionController.new);
+  new();
+  static final provider = InstanceCreator((ref) => ClashConnectionController());
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get(ref);
-  final AV<Connections?> _connections = .val(null);
+  final clashHandle = ClashEvent.provider.get();
+  ClashEvent get clashEvent => clashHandle.value;
+
+  final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;
+
+  /// 连接数据的节点，`watch(context)` 后每次推送都会重建 widget。
+  AV<Connections?> get connectionsRaw => _connections;
 
   StreamSubscription<Connections>? _sub;
 

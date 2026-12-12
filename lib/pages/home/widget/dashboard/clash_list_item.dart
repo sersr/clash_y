@@ -1,7 +1,6 @@
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controller/clash_controller.dart';
@@ -114,7 +113,7 @@ class ProxyCard extends StatefulWidget {
 class _ProxyCardState extends State<ProxyCard> {
   @override
   Widget build(BuildContext context) {
-    final clashMainNotifier = get(ClashController.provider);
+    final clashMainNotifier = ClashController.provider.watch(context);
     final select = clashMainNotifier.getSelector(widget.itemName);
 
     return InkButton(
@@ -135,7 +134,8 @@ class _ProxyCardState extends State<ProxyCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Expanded(
-            child: Cs(() {
+            child: ((BuildContext context) {
+              clashMainNotifier.dataRaw.watch(context);
               return Text(
                 clashMainNotifier.getName(widget.itemName),
                 maxLines: 2,
@@ -145,7 +145,7 @@ class _ProxyCardState extends State<ProxyCard> {
                   fontWeight: FontWeight.w500,
                 ),
               );
-            }),
+            }).ns,
           ),
           RepaintBoundary(
             child: Padding(
@@ -157,14 +157,15 @@ class _ProxyCardState extends State<ProxyCard> {
                 overlayColor: const Color.fromARGB(86, 239, 239, 239),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 borderRadius: BorderRadius.circular(5),
-                child: () {
-                  final timeout = select.value == 0;
-                  final test = select.value == -1;
+                child: ((BuildContext context) {
+                  final value = select.watch(context);
+                  final timeout = value == 0;
+                  final test = value == -1;
                   var delayStr = timeout
                       ? 'timeout'
                       : test
                       ? 'testing'
-                      : '${select.value} ms';
+                      : '$value ms';
 
                   return Text(
                     delayStr,
@@ -176,7 +177,7 @@ class _ProxyCardState extends State<ProxyCard> {
                     maxLines: 2,
                     overflow: .ellipsis,
                   );
-                }.cs,
+                }).ns,
               ),
             ),
           ),

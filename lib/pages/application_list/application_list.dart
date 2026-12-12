@@ -1,6 +1,5 @@
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'controller/application_list_controller.dart';
@@ -14,7 +13,9 @@ class ApplicationListPage extends StatefulWidget {
 }
 
 class _ApplicationListPageState extends State<ApplicationListPage> {
-  late final _controller = get(ApplicationListController.provider);
+  ApplicationListController get _controller =>
+      ApplicationListController.provider.watch(context);
+
   late final _searchController = TextEditingController(
     text: _controller.searchText,
   );
@@ -68,8 +69,9 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
       children: [
         BaseAppBar(
           leading: (BuildContext context, ProviderRef ref) {
+            final hasChanged = _controller.hasChanged.hold(ref);
             return PopScope(
-              canPop: !_controller.hasChanged.value,
+              canPop: !hasChanged,
               onPopInvokedWithResult: (didPop, result) async {
                 if (didPop) return;
                 final res = await _changedDialog();
@@ -81,11 +83,9 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
                 _controller.saveAndReload();
                 Nav.back();
               },
-              child: _controller.hasChanged.value
-                  ? saveW
-                  : const BaseBackButton.black(),
+              child: hasChanged ? saveW : const BaseBackButton.black(),
             );
-          }.cs,
+          }.ns,
           center: Text(
             'Application list',
             style: .new(
@@ -97,8 +97,10 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
           trailing: Padding(padding: .only(right: 5), child: menu),
         ),
 
-        Cs(() {
-          if (_controller.mode.value == .none) return const SizedBox();
+        ((BuildContext context) {
+          if (_controller.mode.watch(context) == .none) {
+            return const SizedBox();
+          }
 
           return Padding(
             padding: .only(top: 10, left: 10, right: 10),
@@ -134,18 +136,20 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
               onChanged: _controller.setSearchText,
             ),
           );
-        }),
+        }).ns,
         const SizedBox(height: 6),
 
-        Cs(() {
-          if (_controller.mode.value == .none) return const SizedBox();
+        ((BuildContext context) {
+          final mode = _controller.mode.watch(context);
+          if (mode == .none) return const SizedBox();
+          final selected = _controller.selectedPackagesRaw.watch(context);
 
           return Row(
             children: [
               12.horizontalSpace,
               Expanded(
                 child: Text(
-                  _controller.mode.value.label,
+                  mode.label,
                   style: .new(
                     color: Color(0xFF666666),
                     fontSize: 12.sp,
@@ -155,13 +159,13 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
                 ),
               ),
               6.horizontalSpace,
-              Text('Selected ${_controller.selectedPackages.length}'),
+              Text('Selected ${selected.length}'),
               12.horizontalSpace,
             ],
           );
-        }),
+        }).ns,
 
-        Expanded(child: _applicationList.cs),
+        Expanded(child: _applicationList(context)),
       ],
     );
 
@@ -176,9 +180,12 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
               right: 10,
               child: SafeArea(
                 top: false,
-                child: Cs(() {
-                  final isSelectedAll = _controller.isSelectedAll;
-                  if (_controller.mode.value == .none) return const SizedBox();
+                child: ((BuildContext context) {
+                  final mode = _controller.mode.watch(context);
+                  final isSelectedAll = _controller.isSelectedAllRaw.watch(
+                    context,
+                  );
+                  if (mode == .none) return const SizedBox();
 
                   return InkButton(
                     onPressed: () {
@@ -202,7 +209,7 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
                       ),
                     ),
                   );
-                }),
+                }).ns,
               ),
             ),
           ],
@@ -211,8 +218,9 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
     );
   }
 
-  Widget _applicationList() {
-    if (_controller.mode.value == .none) {
+  Widget _applicationList(BuildContext context) {
+    final mode = _controller.mode.watch(context);
+    if (mode == .none) {
       return Center(
         child: Column(
           mainAxisSize: .min,
@@ -256,20 +264,20 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
         ),
       );
     }
-    if (_controller.loading) {
+    if (_controller.loadingRaw.watch(context)) {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_controller.loadError case final error?) {
+    if (_controller.loadErrorRaw.watch(context) case final error?) {
       return Center(child: Text(error));
     }
 
-    final applications = _controller.visibleApplications;
+    final applications = _controller.visibleApplicationsRaw.watch(context);
     if (applications.isEmpty) {
       return const Center(child: Text('No applications found.'));
     }
 
-    final selected = _controller.selectedPackages;
+    final selected = _controller.selectedPackagesRaw.watch(context);
     final top = MediaQuery.paddingOf(context).top;
 
     return ListView.builder(
@@ -309,25 +317,28 @@ class _Settings extends StatefulWidget {
 }
 
 class __SettingsState extends State<_Settings>
-    with ProviderStateMixin, SingleTickerProviderStateMixin {
-  late final controller = ApplicationListController.provider.get(ref);
+    with SingleTickerProviderStateMixin {
+  ApplicationListController get controller =>
+      ApplicationListController.provider.watch(context);
 
   late final TabController _tabController;
+  late final _modeRef = Ref.providerRef(onChanged: _syncTab);
 
   @override
   void initState() {
     super.initState();
+    final controller = ApplicationListController.provider.read();
     _tabController = TabController(
       length: ApplicationListMode.values.length,
       initialIndex: controller.mode.value.index,
       vsync: this,
     );
-    controller.mode.addListener(_syncTab);
+    controller.mode.hold(_modeRef);
   }
 
   @override
   void dispose() {
-    controller.mode.removeListener(_syncTab);
+    _modeRef.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -392,8 +403,8 @@ class __SettingsState extends State<_Settings>
       },
     );
 
-    final systemAppW = Cs(() {
-      final showSystemApp = controller.showSystemApps.value;
+    final systemAppW = ((BuildContext context) {
+      final showSystemApp = controller.showSystemApps.watch(context);
 
       return InkButton(
         onPressed: () {
@@ -421,10 +432,10 @@ class __SettingsState extends State<_Settings>
           ),
         ),
       );
-    });
+    }).ns;
 
-    final netAppsW = Cs(() {
-      final showNoInternetApps = controller.showNoInternetApps.value;
+    final netAppsW = ((BuildContext context) {
+      final showNoInternetApps = controller.showNoInternetApps.watch(context);
 
       return InkButton(
         onPressed: () {
@@ -451,7 +462,7 @@ class __SettingsState extends State<_Settings>
           ),
         ),
       );
-    });
+    }).ns;
 
     Widget content = Column(
       mainAxisSize: .min,

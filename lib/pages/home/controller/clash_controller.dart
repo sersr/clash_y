@@ -10,10 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nop/nop.dart';
 
 class ClashController extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(ClashController.new);
+  new();
+  static final provider = InstanceCreator((ref) => ClashController());
 
-  late final ClashEvent clashEvent = ClashEvent.provider.get(ref);
+  ClashEvent get clashEvent => ClashEvent.provider.hold(ref).value;
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -34,6 +34,9 @@ class ClashController extends ProviderBase {
 
   final DataStatusScopeDy<ProxiesData> _data = .idle();
   ProxiesData? get data => _data.data.data;
+
+  /// 代理数据的节点，`watch(context)` 后数据刷新时 widget 会重建。
+  DataStatusScopeDy<ProxiesData> get dataRaw => _data;
 
   bool get isActived => _data.data is DataSuccess;
 
@@ -81,6 +84,11 @@ class ClashController extends ProviderBase {
   // 重新取到的是另一个对象，之前的监听就失效了（见 StorageEnum 的注释）。
   final tunEnabled = SettingsHive.tunEnabled.val;
   final mode = SettingsHive.mode.val;
+
+  /// 自持的监听 ref：设置项变化时回调本对象，而不是把整个 controller 重建。
+  late final _tunRef = Ref.providerRef(onChanged: _onTunChanged);
+  late final _modeRef = Ref.providerRef(onChanged: _onModeChanged);
+
   @override
   void onInit() {
     super.onInit();
@@ -92,8 +100,8 @@ class ClashController extends ProviderBase {
       if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
 
-    tunEnabled.addListener(_onTunChanged);
-    mode.addListener(_onModeChanged);
+    tunEnabled.hold(_tunRef);
+    mode.hold(_modeRef);
     startLoop();
     _loop();
     appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
@@ -105,8 +113,8 @@ class ClashController extends ProviderBase {
     _traffic?.cancel();
     _timer?.cancel();
     _status?.cancel();
-    tunEnabled.removeListener(_onTunChanged);
-    mode.removeListener(_onModeChanged);
+    _tunRef.dispose();
+    _modeRef.dispose();
 
     appLifecycleListener.dispose();
     super.onDispose();
@@ -159,7 +167,6 @@ class ClashController extends ProviderBase {
           if (!_isBooting) _data.failure(e.toString(), s);
         }
         await _queryRunningState();
-        Log.w('running: $isRunning');
       });
     });
 
@@ -291,7 +298,7 @@ class ClashController extends ProviderBase {
   }
 
   Future<void> _pushProfileToService() async {
-    final profile = BaseConfig.currentProfileData.get(ref);
+    final profile = BaseConfig.currentProfileData.read();
     if (profile.url == null) return;
 
     final clashProfile = profile.toClashProfile(configYaml.parent.path);

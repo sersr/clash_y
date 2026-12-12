@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:clashy/pages/home/controller/configs_controller.dart';
 import 'package:clashy/pages/home/clash_config_url.dart';
+import 'package:clashy/pages/home/controller/configs_controller.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,13 +14,16 @@ class ProfileItem extends StatefulWidget {
   State<ProfileItem> createState() => _ProfileItemState();
 }
 
-class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
+class _ProfileItemState extends State<ProfileItem> {
+  ConfigsController get clashConfigNotifier =>
+      ConfigsController.provider.watch(context);
+  String get label => 'item';
+
   @override
   Widget build(BuildContext context) {
     final name = widget.item.showName;
-    final clashConfigNotifier = ConfigsController.provider.get(ref);
-
     final updateTime = widget.item.updateTime ?? DateTime.now();
+    // Log.w('....$name');
 
     final popMenuButton = PopMenuButton(
       buildMenu: (context, state) {
@@ -41,7 +44,12 @@ class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
 
     return Padding(
       padding: .symmetric(horizontal: 12.w, vertical: 5.h),
-      child: Cs(() {
+      child: ((BuildContext context) {
+        final isCurrent = clashConfigNotifier.isCurrentHandle.watch(
+          context,
+          widget.item.id ?? '',
+        );
+
         Widget body = Column(
           crossAxisAlignment: .start,
           children: [
@@ -102,12 +110,11 @@ class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
           overlayColor: const Color(0x2EA1A0A0),
           onPressed: () {
             clashConfigNotifier.reloadConfig(widget.item);
+            // ConfigsController.provider.get().refresh();
           },
           elevation: 0.9,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          side: clashConfigNotifier.isCurrent(widget.item)
-              ? .new(width: 1.5.r, color: Colors.blue)
-              : null,
+          side: isCurrent ? .new(width: 1.5.r, color: Colors.blue) : null,
           child: Column(
             children: [
               title,
@@ -122,7 +129,7 @@ class _ProfileItemState extends State<ProfileItem> with ProviderStateMixin {
             ],
           ),
         );
-      }),
+      }).ns,
     );
   }
 }
@@ -135,8 +142,8 @@ class _Menu extends StatefulWidget {
   State<_Menu> createState() => _MenuState();
 }
 
-class _MenuState extends State<_Menu> with ProviderStateMixin {
-  late final configs = ConfigsController.provider.get(ref);
+class _MenuState extends State<_Menu> {
+  ConfigsController get configs => ConfigsController.provider.watch(context);
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +155,7 @@ class _MenuState extends State<_Menu> with ProviderStateMixin {
           configs.updateConfigData(widget.item);
         }),
         custom(Icons.edit_note_outlined, "Edit", () async {
-          final controller = ConfigsController.provider.get(ref);
+          final controller = ConfigsController.provider.read();
           await Future.delayed(.new(milliseconds: 300));
           final res = await updateOrCreateProfile(true, widget.item);
           if (res == null) return;

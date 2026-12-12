@@ -1,8 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:nop/utils.dart';
 
 final class StorageTransform {
@@ -65,33 +65,27 @@ mixin StorageEnum<D> on Enum {
   D get value => val.value;
   set value(D v) => val.value = v;
 
-  D get(Ref ref) => valOwner(ref).value;
-
-  void setValue(Ref? ref, D value) {
-    valOwner(ref).value = value;
-  }
-
   void refresh() {
-    final cache = _storage.value(key: this) as StrongValueNotifier<D>?;
-    target.readLate<D>(key, _transform, notifier: cache)
-        as AutoValueNotifier<D>;
+    final cache = _storage.value(key: this) as StorageValue<D>;
+    target.readLate<D>(key, _transform, notifier: cache);
   }
 
-  static final _storage =
-      InstanceCreatorParams<StrongValueNotifier, StorageEnum>(
-        (ref) => ref.params._getVal(),
-      );
+  static final _storage = InstanceCreatorParams<StorageValue, StorageEnum>(
+    (ref) => ref.params._getVal(),
+  );
 
-  AutoValueNotifier<D> get val => valOwner();
+  StorageValue<D> get val => valOwner();
 
-  AutoValueNotifier<D> valOwner([Ref? ref]) {
-    return .new(
-      _storage.ref(this, ref: ref, key: this) as StrongValueNotifier<D>,
-    );
+  D watch(BuildContext context) {
+    return _storage.watch(context, this, key: this).value;
   }
 
-  StrongValueNotifier<D> _getVal() {
-    return target.readLate<D>(key, _transform) as StrongValueNotifier<D>;
+  StorageValue<D> valOwner() {
+    return _storage.get(this, key: this).value as StorageValue<D>;
+  }
+
+  StorageValue<D> _getVal() {
+    return target.readLate<D>(key, _transform);
   }
 
   dynamic get key => this;
@@ -102,8 +96,8 @@ mixin StorageEnum<D> on Enum {
 }
 
 mixin StorageEnumV<D, T> on StorageEnum<D> {
-  AutoValueNotifier<D> alArg(T arg) {
-    return target.readLate<D>(keyArg(arg), _transform) as AutoValueNotifier<D>;
+  StorageValue<D> alArg(T arg) {
+    return target.readLate<D>(keyArg(arg), _transform);
   }
 
   Object keyArg(T arg) => key;
@@ -123,10 +117,10 @@ mixin StorageMixin {
     return null;
   }
 
-  StrongValueNotifier<T?> readLate<T>(
+  StorageValue<T> readLate<T>(
     Object key,
     StorageTransform Function() transform, {
-    StrongValueNotifier<T?>? notifier,
+    StorageValue<T>? notifier,
   }) {
     final t = transform();
 
@@ -136,9 +130,10 @@ mixin StorageMixin {
       return n;
     }
 
-    StrongValueNotifier<T?> obx;
+    ValueNotifier<T?> obx;
+
     if (v != null) {
-      obx = StrongValueNotifier<T>(v);
+      obx = ValueNotifier<T>(v);
     } else {
       obx = .new(v);
     }
@@ -147,7 +142,7 @@ mixin StorageMixin {
       _saveData(key, obx.value);
     });
 
-    return obx;
+    return .new(obx as ValueNotifier<T>);
   }
 
   T? _read<T>(Object key, StorageTransform transform) {
@@ -175,31 +170,4 @@ mixin StorageMixin {
   }
 }
 
-extension AutoWrapxExt<D extends Object?> on ValueNotifier<D> {
-  AutoValueNotifier<D> get alx {
-    return .new(this);
-  }
-}
-
-class StrongxValueNotifier<T extends Object?> extends ValueNotifier<T> {
-  new(super._value);
-
-  final _strongList = <Object>{};
-
-  void addStrong(Object strong) {
-    if (_disposed) return;
-    _strongList.add(strong);
-    final s = StrongxValueNotifier('11');
-    s.al;
-  }
-
-  var _disposed = false;
-  @override
-  void dispose() {
-    if (!_disposed) {
-      _disposed = true;
-      _strongList.clear();
-    }
-    super.dispose();
-  }
-}
+typedef StorageValue<T> = ValueNotifierRefDelegate<T>;

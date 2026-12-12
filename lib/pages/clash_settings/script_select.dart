@@ -1,7 +1,6 @@
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ScriptSelect extends StatefulWidget {
@@ -12,17 +11,17 @@ class ScriptSelect extends StatefulWidget {
 }
 
 final class _Controller extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(_Controller.new);
+  new();
+  static final provider = InstanceCreator((ref) => _Controller());
 
-  AV<ProfileScriptModel?> selected = .val(null);
-  late final scripts = () {
-    return SettingsHive.scripts.value.values.toList();
-  }.mount(this);
+  AV<ProfileScriptModel?> selected = .new(null);
+  late final scripts = ((Ref ref) {
+    return SettingsHive.scripts.val.hold(ref).values.toList();
+  }).val;
 }
 
-class _ScriptSelectState extends State<ScriptSelect> with ProviderStateMixin {
-  late final controller = _Controller.provider.get(ref);
+class _ScriptSelectState extends State<ScriptSelect> {
+  _Controller get controller => _Controller.provider.watch(context);
   @override
   void initState() {
     controller.selected.value = widget.current;
@@ -46,12 +45,12 @@ class _ScriptSelectState extends State<ScriptSelect> with ProviderStateMixin {
           style: .new(fontSize: 18.sp, color: Colors.black, fontWeight: .w500),
         ),
       ),
-      body: body.cs,
+      body: body.ns,
     );
   }
 
   Widget body(BuildContext context) {
-    final list = controller.scripts.value;
+    final list = controller.scripts.watch(context);
     final body = ListView.builder(
       itemBuilder: (context, index) {
         return _ScriptItemWidget(item: list[index]);
@@ -112,12 +111,12 @@ class _ScriptItemWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return body.cs;
+    return body.ns;
   }
 
   Widget body(BuildContext context) {
-    final _Controller controller = context.get(_Controller.provider);
-    final isSelected = controller.selected.value?.id == item.id;
+    final _Controller controller = _Controller.provider.read();
+    final isSelected = controller.selected.watch(context)?.id == item.id;
     final nameW = Text(
       item.scriptName,
       style: .new(color: Colors.black, fontSize: 14.sp, fontWeight: .w500),

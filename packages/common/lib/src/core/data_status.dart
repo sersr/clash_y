@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_nop/change_notifier.dart';
 import 'package:nop/nop.dart';
 
@@ -178,28 +178,40 @@ typedef DataLoadingScope = DataStatusScope<Null, dynamic>;
 
 typedef DataStatusScopeZone<T> = ({
   DataStatusScopeDy<T> scope,
-  ValueNotifier<int> key,
+  ValueNotifierRef<int> key,
 });
 
-class DataStatusScope<T, R> {
-  DataStatusScope.idle() : _data = .val(.idle());
-  DataStatusScope.loading([T? data]) : _data = .val(.loading(data));
+class DataStatusScope<T, R> with ChangeNotifier {
+  new _(this._data) {
+    _init();
+  }
+  DataStatusScope.idle() : this._(.new(.idle()));
+  DataStatusScope.loading([T? data]) : this._(.new(.loading(data)));
   DataStatusScope.success(T data, [T? lastData])
-    : _data = .val(.success(data, lastData));
+    : this._(.new(.success(data, lastData)));
   DataStatusScope.failure(T? data, [R? error, StackTrace? stackTrace])
-    : _data = .val(.failure(data, error, stackTrace));
+    : this._(.new(.failure(data, error, stackTrace)));
+
+  void _init() {
+    _data.hold(_ref);
+  }
+
+  @override
+  void dispose() {
+    _ref.dispose();
+    _data.dispose();
+    super.dispose();
+  }
 
   final AV<DataStatus<T, R>> _data;
 
   DataStatus<T, R> get data => _data.value;
 
-  void addListener(VoidCallback listener) {
-    _data.addListener(listener);
-  }
+  /// 状态节点本身，供显式模型的 `watch(context)` / `hold(ref)` 读取。
+  AV<DataStatus<T, R>> get raw => _data;
+  DataStatus<T, R> watch(BuildContext context) => _data.watch(context);
 
-  void removeListener(VoidCallback listener) {
-    _data.removeListener(listener);
-  }
+  late final Ref _ref = .providerRef(onChanged: notifyListeners);
 
   DataCache<T, R> idle(T? data) {
     final lastData = _data.value;

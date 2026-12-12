@@ -9,14 +9,8 @@ import 'package:install_apps/install_apps.dart';
 import 'package:nop/nop.dart';
 
 class ApplicationListController extends ProviderBase {
-  new(super.ref);
-  static final provider = InstanceCreator(ApplicationListController.new);
-
-  /// Recreating the controller would drop the unsaved whitelist/blacklist
-  /// draft, so a refresh of a dependency keeps this instance and only reloads
-  /// the installed applications.
-  @override
-  bool get singleInstance => true;
+  new();
+  static final provider = InstanceCreator((ref) => ApplicationListController());
 
   final _applications = <InstalledApplication>[].val;
   List<InstalledApplication> get applications => _applications.value;
@@ -28,45 +22,50 @@ class ApplicationListController extends ProviderBase {
   final _storedBlackList = SettingsHive.disAllowApplications.val;
   final _storedMode = SettingsHive.applicationListMode.val;
 
-  late final AList<String> whiteList = _storedWhiteList.value.toList().val;
-  late final AList<String> blackList = _storedBlackList.value.toList().val;
+  late final AList<String> whiteList = _storedWhiteList.value.toList().val.aList;
+  late final AList<String> blackList = _storedBlackList.value.toList().val.aList;
   late final mode = _storedMode.value.val;
 
   final showSystemApps = false.val;
   final showNoInternetApps = false.val;
 
-  late final _isSelectedAll = () {
-    final selected = selectedPackages;
+  late final _isSelectedAll = ((Ref ref) {
+    final selected = _selectedPackages.hold(ref);
     if (selected.isEmpty) {
       return false;
     }
-    final visible = _filteredApplications.value;
+    final visible = _filteredApplications.hold(ref);
     if (visible.isEmpty) {
       return false;
     }
     return visible.every((e) => selected.contains(e.packageName));
-  }.mount(this);
+  }).val;
 
   bool get isSelectedAll => _isSelectedAll.value;
+  NotifierRef<bool> get isSelectedAllRaw => _isSelectedAll;
 
-  late final _selectedPackages = () {
-    final v = mode.value;
+  late final _selectedPackages = ((Ref ref) {
+    final v = mode.hold(ref);
     return switch (v) {
       .none => const <String>{},
-      .blackList => Set<String>.unmodifiable(blackList.value),
-      .whiteList => Set<String>.unmodifiable(whiteList.value),
+      .blackList => Set<String>.unmodifiable(blackList.hold(ref)),
+      .whiteList => Set<String>.unmodifiable(whiteList.hold(ref)),
     };
-  }.mount(this);
+  }).val;
 
   Set<String> get selectedPackages => _selectedPackages.value;
 
-  late final _filteredApplications = () {
-    final query = searchText.trim().toLowerCase();
-    var showSys = showSystemApps.value;
-    var showNo = showNoInternetApps.value;
-    var isEmpty = query.isEmpty;
+  /// 选中集合的节点，供 `watch(context)` 的 widget 读取。
+  NotifierRef<Set<String>> get selectedPackagesRaw => _selectedPackages;
 
-    return applications.where((application) {
+  late final _filteredApplications = ((Ref ref) {
+    final query = _searchText.hold(ref).trim().toLowerCase();
+    final showSys = showSystemApps.hold(ref);
+    final showNo = showNoInternetApps.hold(ref);
+    final apps = _applications.hold(ref);
+    final isEmpty = query.isEmpty;
+
+    return apps.where((application) {
       if (!showSys && application.systemApp) return false;
       if (!showNo && !application.hasInternetPermission) {
         return false;
@@ -75,29 +74,35 @@ class ApplicationListController extends ProviderBase {
           application.appNameLow.contains(query) ||
           application.packageNameLow.contains(query);
     }).toList();
-  }.mount(this);
+  }).val;
 
   List<InstalledApplication> get visibleApplications =>
       _filteredApplications.value;
 
+  /// 过滤结果的节点，供 `watch(context)` 的 widget 读取。
+  NotifierRef<List<InstalledApplication>> get visibleApplicationsRaw =>
+      _filteredApplications;
+
   final _loading = true.val;
   bool get loading => _loading.value;
+  AV<bool> get loadingRaw => _loading;
 
   final _searchText = ''.val;
   String get searchText => _searchText.value;
 
-  final AV<String?> _loadError = .val(null);
+  final AV<String?> _loadError = .new(null);
   String? get loadError => _loadError.value;
+  AV<String?> get loadErrorRaw => _loadError;
 
-  late final hasChanged = () {
-    if (!equal.equals(_storedBlackList.value, blackList.value)) {
+  late final hasChanged = ((Ref ref) {
+    if (!equal.equals(_storedBlackList.hold(ref), blackList.hold(ref))) {
       return true;
     }
-    if (!equal.equals(_storedWhiteList.value, whiteList.value)) {
+    if (!equal.equals(_storedWhiteList.hold(ref), whiteList.hold(ref))) {
       return true;
     }
-    return mode.value != _storedMode.value;
-  }.mount(this);
+    return mode.hold(ref) != _storedMode.hold(ref);
+  }).val;
 
   int _loadGeneration = 0;
 
@@ -114,13 +119,6 @@ class ApplicationListController extends ProviderBase {
       },
     );
     loadApplications();
-  }
-
-  @override
-  void onReCreate() {
-    // Runs inside whatever read triggered the recreate (usually a build), so
-    // defer: loadApplications notifies `_loading` synchronously.
-    scheduleMicrotask(loadApplications);
   }
 
   Future<void> loadApplications() async {
@@ -176,7 +174,7 @@ class ApplicationListController extends ProviderBase {
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = ClashController.provider.get(ref);
+    final controller = ClashController.provider.hold(ref).value;
     controller.restart().catchError((Object e, StackTrace s) {
       Log.e('restart clash after application list change failed: $e\n$s');
     });

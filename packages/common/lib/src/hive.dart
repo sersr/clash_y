@@ -78,8 +78,9 @@ enum BaseConfig<T> with StorageEnum<T> {
   }
 
   static final currentProfileData = InstanceCreator((ref) {
-    final id = currentProfile.get(ref);
-    return profiles.get(ref)[id] ?? Profile();
+    final id = currentProfile.value;
+    final v = profiles.value[id] ?? Profile();
+    return v;
   });
 }
 

@@ -2,13 +2,14 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 
 class ProfileScriptController extends ProviderBase {
-  new _(super.ref);
-  static final provider = InstanceCreator(ProfileScriptController._);
+  new _();
+  static final provider = InstanceCreator((ref) => ProfileScriptController._());
 
-  late final scripts = () {
-    return SettingsHive.scripts.val.value
+  late final scripts = ((Ref ref) {
+    return SettingsHive.scripts.val
+        .hold(ref)
         .map((k, v) => .new(k, (id: k, data: v)))
         .values
         .toList();
-  }.mount(this);
+  }).val;
 }

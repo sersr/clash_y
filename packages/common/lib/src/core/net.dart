@@ -8,7 +8,7 @@ import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
 abstract class NopLifecycleNet extends ProviderBase {
-  new(super.ref);
+  new();
 
   final cancelToken = CancelToken();
 
@@ -28,8 +28,9 @@ final class RetryNetTask {
     required this.run,
     required this.onCancel,
   }) {
-    state?.scope.keyVal.addListener(_listenScope);
+    state?.scope.keyVal.hold(ref);
   }
+  late final Ref ref = .providerRef(onChanged: _listenScope);
   final RetryInterceptor owner;
   final Future<void> Function(RetryNetTask task) run;
   final void Function(RetryNetTask task) onCancel;
@@ -78,7 +79,7 @@ final class RetryNetTask {
   void dispose() {
     _closed = true;
     owner.remove(this);
-    state?.scope.keyVal.removeListener(_listenScope);
+    ref.dispose();
   }
 }
 

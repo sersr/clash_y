@@ -1,4 +1,3 @@
-import 'package:clashy/pages/clash_settings/controller/profile_script_controller.dart';
 import 'package:clashy/pages/clash_settings/controller/script_edit_controller.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
@@ -16,20 +15,9 @@ class ScriptEdit extends StatefulWidget {
   State<ScriptEdit> createState() => _ScriptEditState();
 }
 
-class _ScriptEditState extends State<ScriptEdit> with ProviderStateMixin {
-  late final controller = ScriptEditController.provider.get(ref);
-  late final scriptController = ProfileScriptController.provider.get(ref);
-  @override
-  void initState() {
-    controller.init(widget.item, widget.id);
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    controller.disposeScope();
-    super.dispose();
-  }
+class _ScriptEditState extends State<ScriptEdit> {
+  ScriptEditController get controller =>
+      ScriptEditController.provider.watch(context, (widget.item, widget.id));
 
   void _save() async {
     if (controller.canPop.value) {
@@ -61,8 +49,7 @@ class _ScriptEditState extends State<ScriptEdit> with ProviderStateMixin {
         color: colors.backgroundColor,
         child: SafeArea(
           bottom: false,
-          child: Cs(() {
-            return TextField(
+          child: TextField(
               controller: controller.titleController,
               style: .new(
                 color: Colors.black,
@@ -79,27 +66,26 @@ class _ScriptEditState extends State<ScriptEdit> with ProviderStateMixin {
                 isDense: true,
                 prefixIcon: Padding(
                   padding: .only(right: 10),
-                  child: Cs(() {
+                  child: ((BuildContext context) {
                     return PopScope(
-                      canPop: controller.canPop.value,
+                      canPop: controller.canPop.watch(context),
                       onPopInvokedWithResult: (didPop, result) {
                         if (didPop) return;
                         _save();
                       },
                       child: BaseBackClosedButton.black(onBack: _save),
                     );
-                  }),
+                  }).ns,
                 ),
                 suffixIcon: TextClearSufWidget(
                   controller: controller.titleController,
                 ),
               ),
-            );
-          }),
+            ),
         ),
       ),
       // body: Container(color: const Color(0xFF15191D), child: _build.cs),
-      body: _build.cs,
+      body: _build(context),
     );
   }
 

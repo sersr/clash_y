@@ -2,7 +2,6 @@ import 'package:clashy/event/clash_event.dart';
 import 'package:clashy/pages/home/widget/setting_item.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClashSettings extends StatefulWidget {
@@ -15,8 +14,8 @@ class ClashSettings extends StatefulWidget {
 class _ClashSettingsState extends State<ClashSettings> {
   @override
   Widget build(BuildContext context) {
-    final modeW = Cs(() {
-      final value = SettingsHive.mode.value;
+    final modeW = ((BuildContext context) {
+      final value = SettingsHive.mode.watch(context);
       return SettingItem(
         label: "Mode",
         child: DefaultTabController(
@@ -48,35 +47,31 @@ class _ClashSettingsState extends State<ClashSettings> {
               return Text(e.showName);
             }).toList(),
             onTap: (value) {
-              final controller = context.get(ClashEvent.provider);
+              final controller = ClashEvent.provider.read();
               controller.updateMode(SettingMode.fromJson(value));
             },
           ),
         ),
       );
-    });
+    }).ns;
 
-    final tunEnabled = Cs(
-      () => SettingItem(
-        label: "Tun",
-        enabled: SettingsHive.tunEnabled.value,
-        onTap: () {
-          SettingsHive.tunEnabled.value = !SettingsHive.tunEnabled.value;
-        },
-      ),
-    );
-    final ipv6Enabled = Cs(
-      () => SettingItem(
-        label: "Ipv6",
-        enabled: SettingsHive.ipv6.value,
-        onTap: () {
-          SettingsHive.ipv6.value = !SettingsHive.ipv6.value;
-        },
-      ),
-    );
+    final tunEnabled = ((BuildContext context) => SettingItem(
+          label: "Tun",
+          enabled: SettingsHive.tunEnabled.watch(context),
+          onTap: () {
+            SettingsHive.tunEnabled.value = !SettingsHive.tunEnabled.value;
+          },
+        )).ns;
+    final ipv6Enabled = ((BuildContext context) => SettingItem(
+          label: "Ipv6",
+          enabled: SettingsHive.ipv6.watch(context),
+          onTap: () {
+            SettingsHive.ipv6.value = !SettingsHive.ipv6.value;
+          },
+        )).ns;
 
-    final tunStack = Cs(() {
-      final value = SettingsHive.tunStack.value;
+    final tunStack = ((BuildContext context) {
+      final value = SettingsHive.tunStack.watch(context);
       return SettingItem(
         label: "Stack Mode",
         child: DefaultTabController(
@@ -113,7 +108,7 @@ class _ClashSettingsState extends State<ClashSettings> {
           ),
         ),
       );
-    });
+    }).ns;
 
     final body = ListView(
       padding: .zero,
@@ -121,8 +116,8 @@ class _ClashSettingsState extends State<ClashSettings> {
         SettingDecoration(
           child: Column(
             children: [
-              Cs(() {
-                final mixedPort = SettingsHive.mixedPort.value;
+              ((BuildContext context) {
+                final mixedPort = SettingsHive.mixedPort.watch(context);
                 return SettingItem(
                   label: "Mixed Port",
                   value: '$mixedPort',
@@ -133,16 +128,16 @@ class _ClashSettingsState extends State<ClashSettings> {
                     }
                   },
                 );
-              }),
+              }).ns,
               SettingDiv(),
-              Cs(() {
-                final value = SettingsHive.allowLan.value;
+              ((BuildContext context) {
+                final value = SettingsHive.allowLan.watch(context);
                 return SettingItem(
                   label: "Allow Lan",
                   enabled: value,
                   onTap: () => SettingsHive.allowLan.value = !value,
                 );
-              }),
+              }).ns,
               SettingDiv(),
               ipv6Enabled,
               SettingDiv(),

@@ -1,14 +1,12 @@
 import 'package:clashy/pages/home/controller/clash_controller.dart';
 import 'package:clashy/pages/home/widget/dashboard/actions.dart';
 import 'package:common/common.dart';
-import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nested_scroll_view_plus/nested_scroll_view_plus.dart';
 
 import 'clash_list_item.dart';
 
-class DashboardBody extends AlStatefulWidget {
+class DashboardBody extends StatefulWidget {
   const new({super.key});
 
   @override
@@ -16,11 +14,12 @@ class DashboardBody extends AlStatefulWidget {
 }
 
 class _DashboardBodyState extends State<DashboardBody> {
-  late ClashController clashMainNotifier = get(ClashController.provider);
+  ClashController get clashMainNotifier =>
+      ClashController.provider.watch(context);
 
   @override
   Widget build(BuildContext context) {
-    final data = clashMainNotifier.data;
+    final data = clashMainNotifier.dataRaw.watch(context).data;
     final proxies = data?.proxies ?? [];
     final hasData =
         proxies.any((element) => element.proxyHasData()) && proxies.isNotEmpty;

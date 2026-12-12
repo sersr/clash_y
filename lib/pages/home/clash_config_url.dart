@@ -14,10 +14,9 @@ class ClashProfiles extends StatefulWidget {
   State<ClashProfiles> createState() => _ClashProfilesState();
 }
 
-class _ClashProfilesState extends State<ClashProfiles> with ProviderStateMixin {
-  late ConfigsController clashConfigNotifier = ConfigsController.provider.get(
-    ref,
-  );
+class _ClashProfilesState extends State<ClashProfiles> {
+  ConfigsController get clashConfigNotifier =>
+      ConfigsController.provider.watch(context);
 
   late TextEditingController textEditingController;
   late FocusNode focusNode;
@@ -55,14 +54,17 @@ class _ClashProfilesState extends State<ClashProfiles> with ProviderStateMixin {
       body: Column(
         children: [
           appbar,
-          Expanded(child: _body.cs),
+          Expanded(child: _body(context)),
         ],
       ),
     );
   }
 
-  Widget _body() {
-    final profiles = clashConfigNotifier.profiles.values.toList();
+  Widget _body(BuildContext context) {
+    final profiles = clashConfigNotifier.profiles
+        .watch(context)
+        .values
+        .toList();
 
     final body = SliverList.builder(
       itemCount: profiles.length,
@@ -277,19 +279,18 @@ class _NewConfigState extends State<_NewConfig> {
               ),
             ),
             Expanded(
-              child: Cs(() {
+              child: ((BuildContext context) {
+                final name = script.watch(context).name;
                 return Text(
-                  script.value.name.isEmpty ? 'None' : script.value.name,
+                  name.isEmpty ? 'None' : name,
                   textAlign: .end,
                   style: .new(
-                    color: script.value.name.isEmpty
-                        ? Colors.grey
-                        : Colors.blue,
+                    color: name.isEmpty ? Colors.grey : Colors.blue,
                     fontSize: 14.sp,
                     fontWeight: .w500,
                   ),
                 );
-              }),
+              }).ns,
             ),
           ],
         ),

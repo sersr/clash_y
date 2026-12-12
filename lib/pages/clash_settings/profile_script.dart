@@ -12,8 +12,7 @@ class ProfileScriptPage extends StatefulWidget {
   State<ProfileScriptPage> createState() => _ProfileScriptPageState();
 }
 
-class _ProfileScriptPageState extends State<ProfileScriptPage>
-    with ProviderStateMixin {
+class _ProfileScriptPageState extends State<ProfileScriptPage> {
   @override
   Widget build(BuildContext context) {
     final appbar = BaseAppBar(
@@ -27,13 +26,12 @@ class _ProfileScriptPageState extends State<ProfileScriptPage>
     return BaseScaffold(
       backgroundColor: const Color.fromARGB(255, 248, 248, 248),
       appbar: appbar,
-      body: body.cs,
+      body: body.ns,
     );
   }
 
-  late final ProfileScriptController controller = ProfileScriptController
-      .provider
-      .get(ref);
+  ProfileScriptController get controller =>
+      ProfileScriptController.provider.watch(context);
 
   Widget body(BuildContext context) {
     final addW = InkButton(
@@ -52,7 +50,7 @@ class _ProfileScriptPageState extends State<ProfileScriptPage>
       ),
     );
 
-    final scripts = controller.scripts.value;
+    final scripts = controller.scripts.watch(context);
 
     final body = ListView.builder(
       itemBuilder: (context, index) {

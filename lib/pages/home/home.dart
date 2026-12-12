@@ -1,12 +1,10 @@
 import 'package:clashy/pages/home/settings.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
-import 'package:flutter_nop/router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'clash_config_url.dart';
 import 'clash_connections.dart';
-import 'controller/clash_connection_controller.dart';
 import 'widget/dashboard/clash_home.dart';
 
 class Home extends StatefulWidget {
@@ -17,10 +15,6 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  late ClashConnectionController clashConnectionsNotifier = get(
-    ClashConnectionController.provider,
-  );
-
   final index = 0.val;
 
   @override
@@ -55,9 +49,9 @@ class _HomeState extends State<Home> {
       ),
     ];
 
-    final tabbar = Cs(() {
+    final tabbar = ((BuildContext context) {
       return DefaultTabController(
-        initialIndex: index.value,
+        initialIndex: index.watch(context),
         length: items.length,
         child: TabBar(
           dividerHeight: 0,
@@ -81,7 +75,7 @@ class _HomeState extends State<Home> {
           },
         ),
       );
-    });
+    }).ns;
 
     var bottomNav = Container(
       alignment: .center,
@@ -117,9 +111,12 @@ class _HomeState extends State<Home> {
             data: data.copyWith(
               padding: data.padding.copyWith(bottom: homePadding + 55.h),
             ),
-            child: Cs(() {
-              return IndexedStack(index: index.value, children: children);
-            }),
+            child: ((BuildContext context) {
+              return IndexedStack(
+                index: index.watch(context),
+                children: children,
+              );
+            }).ns,
           ),
           Positioned(
             left: 20.w,
