@@ -21,7 +21,7 @@ class _DashboardActionState extends State<DashboardAction>
   // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.hold(...) 的话，
   // 对象被回收后监听就挂在了一个再也拿不到的对象上（见 StorageEnum 的注释）。
   late final mode = SettingsHive.mode.val;
-  late final _modeRef = Ref.providerRef(onChanged: updateTabController);
+  late final _modeRef = Ref.providerRef(owner: this, onChanged: updateTabController);
 
   @override
   void initState() {
@@ -103,11 +103,7 @@ class _DashboardActionState extends State<DashboardAction>
         final isLoading = controller.isLoading;
         final isRunning = controller.isRunningRaw.watch(context);
 
-        Widget child = Icon(
-          Icons.pause_sharp,
-          size: 20,
-          color: Colors.white,
-        );
+        Widget child = Icon(Icons.pause_sharp, size: 20, color: Colors.white);
         if (isLoading) {
           child = SizedBox(
             width: 20,
@@ -118,40 +114,36 @@ class _DashboardActionState extends State<DashboardAction>
             ),
           );
         } else if (!isRunning) {
-          child = Icon(
-            Icons.play_arrow_sharp,
-            size: 20,
-            color: Colors.white,
-          );
+          child = Icon(Icons.play_arrow_sharp, size: 20, color: Colors.white);
         }
 
-      return GestureDetector(
-        onTap: () {
-          if (isLoading) return;
-          if (isRunning) {
-            controller.stop();
-          } else {
-            controller.start();
-          }
-        },
-        child: Container(
-          height: 40,
-          width: 40,
-          decoration: ShapeDecoration(
-            shape: CircleBorder(),
-            color: Colors.blue,
-            shadows: [
-              .new(
-                color: const Color.fromARGB(85, 193, 193, 193),
-                blurRadius: 6,
-                spreadRadius: 4,
-              ),
-            ],
+        return GestureDetector(
+          onTap: () {
+            if (isLoading) return;
+            if (isRunning) {
+              controller.stop();
+            } else {
+              controller.start();
+            }
+          },
+          child: Container(
+            height: 40,
+            width: 40,
+            decoration: ShapeDecoration(
+              shape: CircleBorder(),
+              color: Colors.blue,
+              shadows: [
+                .new(
+                  color: const Color.fromARGB(85, 193, 193, 193),
+                  blurRadius: 6,
+                  spreadRadius: 4,
+                ),
+              ],
+            ),
+            alignment: .center,
+            child: child,
           ),
-          alignment: .center,
-          child: child,
-        ),
-      );
+        );
       }).ns,
     );
 

@@ -1,8 +1,7 @@
 import 'package:clashy/pages/home/widget/home_bottom_padding.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_nop/flutter_nop.dart';
 import 'package:common/common.dart';
-import 'package:visibility_detector/visibility_detector.dart';
+import 'package:flutter_nop/flutter_nop.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'controller/clash_connection_controller.dart';
 
@@ -37,10 +36,6 @@ class _ClashConnectionsState extends State<ClashConnections> {
     super.dispose();
   }
 
-  void onVisibilityChanged(VisibilityInfo info) {
-    clashConnectionsNotifier.toggle(info.visibleFraction > 0);
-  }
-
   @override
   Widget build(BuildContext context) {
     final border = ShapedInputBorder(
@@ -69,18 +64,24 @@ class _ClashConnectionsState extends State<ClashConnections> {
         focusedBorder: border,
         isDense: true,
         contentPadding: .symmetric(vertical: 10, horizontal: 12),
-        suffixIcon: ((BuildContext context) =>
-            searchController.al.watch(context).text.isEmpty
-                ? const SizedBox()
-                : Container(
-                    padding: .only(right: 6.w),
-                    child: GestureDetector(
-                      onTap: () {
-                        searchController.clear();
-                      },
-                      child: Icon(Icons.clear, size: 20, color: Colors.grey),
-                    ),
-                  )).ns,
+        suffixIcon:
+            ((BuildContext context) =>
+                    searchController.al.watch(context).text.isEmpty
+                    ? const SizedBox()
+                    : Container(
+                        padding: .only(right: 6.w),
+                        child: GestureDetector(
+                          onTap: () {
+                            searchController.clear();
+                          },
+                          child: Icon(
+                            Icons.clear,
+                            size: 20,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ))
+                .ns,
       ),
     );
 
@@ -88,121 +89,110 @@ class _ClashConnectionsState extends State<ClashConnections> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F0F0),
-      body: VisibilityDetector(
-        key: ValueKey('connections'),
-        onVisibilityChanged: onVisibilityChanged,
-        child: Column(
-          children: [
-            Container(
-              color: Colors.white,
-              padding: .symmetric(horizontal: 12.w, vertical: 8.h),
-              child: SafeArea(bottom: false, child: search),
-            ),
-            Expanded(
-              child: ((BuildContext context) {
-                final data = clashConnectionsNotifier.connectionsRaw.watch(
-                  context,
-                );
-                final search = searchController.al.watch(context).text.trim();
-                var connections = data?.connections ?? const [];
-                if (search.isNotEmpty) {
-                  connections = connections.where((item) {
-                    if (item == null) return false;
-                    final metadata = item.metadata;
-                    final destination = metadata?.host?.isNotEmpty == true
-                        ? metadata!.host!
-                        : metadata?.destinationIP ?? 'Unknown destination';
-                    return destination.contains(search);
-                  }).toList();
-                }
+      body: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            padding: .symmetric(horizontal: 12.w, vertical: 8.h),
+            child: SafeArea(bottom: false, child: search),
+          ),
+          Expanded(
+            child: ((BuildContext context) {
+              final data = clashConnectionsNotifier.connectionsRaw.value;
+              final search = searchController.al.watch(context).text.trim();
+              var connections = data?.connections ?? const [];
+              if (search.isNotEmpty) {
+                connections = connections.where((item) {
+                  if (item == null) return false;
+                  final metadata = item.metadata;
+                  final destination = metadata?.host?.isNotEmpty == true
+                      ? metadata!.host!
+                      : metadata?.destinationIP ?? 'Unknown destination';
+                  return destination.contains(search);
+                }).toList();
+              }
 
-                final body = SliverList.builder(
-                  itemCount: connections.length,
-                  itemBuilder: (context, index) {
-                    final item = connections[index];
-                    if (item == null) return const SizedBox.shrink();
-                    final metadata = item.metadata;
-                    final destination = metadata?.host?.isNotEmpty == true
-                        ? metadata!.host!
-                        : metadata?.destinationIP ?? 'Unknown destination';
-                    final chain = item.chains?.isNotEmpty == true
-                        ? item.chains!.first.toString()
-                        : 'Direct';
+              final body = SliverList.builder(
+                itemCount: connections.length,
+                itemBuilder: (context, index) {
+                  final item = connections[index];
+                  if (item == null) return const SizedBox.shrink();
+                  final metadata = item.metadata;
+                  final destination = metadata?.host?.isNotEmpty == true
+                      ? metadata!.host!
+                      : metadata?.destinationIP ?? 'Unknown destination';
+                  final chain = item.chains?.isNotEmpty == true
+                      ? item.chains!.first.toString()
+                      : 'Direct';
 
-                    return Padding(
-                      padding: .symmetric(horizontal: 12.w, vertical: 5.h),
-                      child: InkButton(
-                        backgroundColor: const Color.fromARGB(
-                          255,
-                          226,
-                          226,
-                          226,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                        overlayColor: const Color(0x2EA1A0A0),
-                        onPressed: () => _showConnectionDetails(context, item),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.public, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    destination,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 15),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    '${metadata?.network ?? '未知网络'} · $chain · ↓${_formatBytes(item.download)}  ↑${_formatBytes(item.upload)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right, size: 20),
-                          ],
-                        ),
+                  return Padding(
+                    padding: .symmetric(horizontal: 12.w, vertical: 5.h),
+                    child: InkButton(
+                      backgroundColor: const Color.fromARGB(255, 226, 226, 226),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                    );
-                  },
-                );
-
-                return Refresh(
-                  scrollController: controller,
-                  isEmpty: connections.isEmpty,
-                  emptyWidget: Center(
-                    child: Text(
-                      'Empty',
-                      style: .new(
-                        color: Color(0xFF333333),
-                        fontSize: 15.sp,
-                        fontWeight: .w500,
+                      borderRadius: BorderRadius.circular(6),
+                      overlayColor: const Color(0x2EA1A0A0),
+                      onPressed: () => _showConnectionDetails(context, item),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.public, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  destination,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 15),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${metadata?.network ?? '未知网络'} · $chain · ↓${_formatBytes(item.download)}  ↑${_formatBytes(item.upload)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, size: 20),
+                        ],
                       ),
                     ),
+                  );
+                },
+              );
+
+              return Refresh(
+                scrollController: controller,
+                isEmpty: connections.isEmpty,
+                emptyWidget: Center(
+                  child: Text(
+                    'Empty',
+                    style: .new(
+                      color: Color(0xFF333333),
+                      fontSize: 15.sp,
+                      fontWeight: .w500,
+                    ),
                   ),
-                  slivers: [
-                    body,
-                    if (connections.isNotEmpty)
-                      SliverToBoxAdapter(child: bottom.verticalSpace),
-                  ],
-                );
-              }).ns,
-            ),
-          ],
-        ),
+                ),
+                slivers: [
+                  body,
+                  if (connections.isNotEmpty)
+                    SliverToBoxAdapter(child: bottom.verticalSpace),
+                ],
+              );
+            }).ns,
+          ),
+        ],
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clashy/event/clash_event.dart';
+import 'package:clashy/pages/home/home.dart';
 import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
@@ -9,8 +10,9 @@ class ClashConnectionController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashConnectionController());
 
-  final clashHandle = ClashEvent.provider.get();
-  ClashEvent get clashEvent => clashHandle.value;
+  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
+
+  ValueNotifierRef<int> get homeIndex => homeTabIndex.hold(selfRef);
 
   final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;
@@ -22,6 +24,20 @@ class ClashConnectionController extends ProviderBase {
 
   bool get listening => _sub != null;
   final interval = Duration(seconds: 1).val;
+
+  late final Ref _indexRef = .providerRef(owner: this, 
+    onChanged: () {
+      toggle(homeIndex.value == 2);
+    },
+  );
+
+  @override
+  void onInit() {
+    homeIndex.hold(_indexRef);
+    super.onInit();
+  }
+
+
 
   void watchConnections() {
     _sub?.cancel();
@@ -56,6 +72,7 @@ class ClashConnectionController extends ProviderBase {
   void onDispose() {
     _sub?.cancel();
     _sub = null;
+    _indexRef.dispose();
     super.onDispose();
   }
 }

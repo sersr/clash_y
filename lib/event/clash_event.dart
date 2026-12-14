@@ -28,9 +28,10 @@ final class ClashEvent extends ProviderBase {
   final _ipv6 = SettingsHive.ipv6.val;
   final _logLevel = SettingsHive.logLevel.val;
   final _tunStack = SettingsHive.tunStack.val;
+  final _mode = SettingsHive.mode.val;
 
   /// 自持的监听 ref：任一设置变化都合并成一次 [scheduleApply]。
-  late final _settingsRef = Ref.providerRef(onChanged: scheduleApply);
+  late final _settingsRef = Ref.providerRef(owner: this, onChanged: scheduleApply);
 
   /// 5 个设置项都 [Ref] 到同一个 ref 上，写法和顺序与旧版合并监听一致。
   void _holdSettings(Ref ref) {
@@ -39,6 +40,7 @@ final class ClashEvent extends ProviderBase {
     _ipv6.hold(ref);
     _logLevel.hold(ref);
     _tunStack.hold(ref);
+    _mode.hold(ref);
   }
 
   void updateMode(SettingMode mode) {
@@ -72,7 +74,7 @@ final class ClashEvent extends ProviderBase {
     _refreshIp?.cancel();
     _refreshIp = Timer.periodic(
       const Duration(minutes: 5),
-      (t) => ipInfo.markDirty(),
+      (t) => ipInfo.refresh(),
     );
   }
 
@@ -101,9 +103,8 @@ final class ClashEvent extends ProviderBase {
 
   late final ipInfo = NotifierRefAsync<IPInfo>(((Ref ref) async {
     _holdSettings(ref);
-    await Future.delayed(const Duration(seconds: 1));
-    final info = await IpAddr.getIpInfo();
-    return info;
+    final running = await wrap(ClashService.isProxyActive) ?? false;
+    return await IpAddr.getIpInfo(viaProxy: running);
   }), retryDuration: const Duration(seconds: 10));
 
   Future<ClashProfile> currentClashProfile() => _currentProfile.valueAsync;
@@ -113,7 +114,7 @@ final class ClashEvent extends ProviderBase {
 
   late final _currentProfile = ((Ref ref) async {
     final path = await _initConfig();
-    return BaseConfig.currentProfileData.hold(ref).value.toClashProfile(path);
+    return BaseConfig.currentProfileData.hold(ref).toClashProfile(path);
   }).val;
 
   /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。

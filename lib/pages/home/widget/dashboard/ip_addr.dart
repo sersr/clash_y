@@ -1,8 +1,33 @@
+import 'dart:io' as io;
+
 import 'package:common/common.dart';
-
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
-final _dio = Dio();
+/// 每次请求现建一个 Dio：是否走代理按内核状态逐次决定，不想把 adapter 复用到
+/// 上一次的配置上。
+Dio _createDio({required bool viaProxy}) {
+  final dio = Dio(
+    BaseOptions(
+      // 代理那一步失败要能很快落到直连，别让面板一直等。
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 8),
+    ),
+  );
+  dio.httpClientAdapter = IOHttpClientAdapter(
+    createHttpClient: () {
+      final client = io.HttpClient();
+      // HttpClient 的默认 findProxy 是 findProxyFromEnvironment，会读启动进程
+      // 里的 http_proxy/https_proxy。关掉代理后那里指向的端口不再监听，请求
+      // 就会 ECONNREFUSED，所以这里显式指定：内核在跑走 mixed-port，否则直连。
+      client.findProxy = (_) => viaProxy
+          ? 'PROXY 127.0.0.1:${SettingsHive.mixedPort.value}'
+          : 'DIRECT';
+      return client;
+    },
+  );
+  return dio;
+}
 
 class IPInfo {
   String? ip;
@@ -137,18 +162,28 @@ class IPInfo {
 }
 
 abstract final class IpAddr {
-  static Future<IPInfo> getIpInfo() async {
-    return await wrap(() async {
-          final resp = await _dio.get(
-            'https://ip-info.com/json',
-            options: Options(contentType: Headers.jsonContentType),
-          );
+  /// 取当前 IP。[viaProxy] 为 true 时先经内核 mixed-port 拿代理出口 IP，失败
+  /// 再直连兜底；为 false 时直接直连。两条路都不读进程环境的代理变量，所以关
+  /// 掉代理也不会去连一个已关闭的端口。
+  static Future<IPInfo> getIpInfo({bool viaProxy = false}) async {
+    if (viaProxy) {
+      if (await _fetch(viaProxy: true) case var info?) return info;
+      // 内核刚起、mixed-port 没监听或节点挂了：退回直连，别把面板空着。
+    }
+    return await _fetch(viaProxy: false) ?? IPInfo();
+  }
 
-          if (resp.data case final Map<String, dynamic> json) {
-            return IPInfo.fromJson(json);
-          }
-          return null;
-        }) ??
-        IPInfo();
+  static Future<IPInfo?> _fetch({required bool viaProxy}) {
+    return wrap<IPInfo?>(() async {
+      final resp = await _createDio(viaProxy: viaProxy).get(
+        'https://ip-info.com/json',
+        options: Options(contentType: Headers.jsonContentType),
+      );
+
+      if (resp.data case final Map<String, dynamic> json) {
+        return IPInfo.fromJson(json);
+      }
+      return null;
+    });
   }
 }

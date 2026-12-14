@@ -13,7 +13,7 @@ class ClashController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.hold(ref).value;
+  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -86,12 +86,16 @@ class ClashController extends ProviderBase {
   final mode = SettingsHive.mode.val;
 
   /// 自持的监听 ref：设置项变化时回调本对象，而不是把整个 controller 重建。
-  late final _tunRef = Ref.providerRef(onChanged: _onTunChanged);
-  late final _modeRef = Ref.providerRef(onChanged: _onModeChanged);
+  late final _tunRef = Ref.providerRef(owner: this, onChanged: _onTunChanged);
+  late final _modeRef = Ref.providerRef(owner: this, onChanged: _onModeChanged);
+  late final _isRunningRef = Ref.providerRef(owner: this, 
+    onChanged: () => clashEvent.ipInfo.refresh(),
+  );
 
   @override
   void onInit() {
     super.onInit();
+
     _initialization = _loadInitialState();
     _status = ClashService.watchStatus().listen((status) {
       if (isLoading) return;
@@ -102,6 +106,8 @@ class ClashController extends ProviderBase {
 
     tunEnabled.hold(_tunRef);
     mode.hold(_modeRef);
+    _isRunning.hold(_isRunningRef);
+
     startLoop();
     _loop();
     appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
@@ -115,6 +121,7 @@ class ClashController extends ProviderBase {
     _status?.cancel();
     _tunRef.dispose();
     _modeRef.dispose();
+    _isRunningRef.dispose();
 
     appLifecycleListener.dispose();
     super.onDispose();

@@ -130,7 +130,7 @@ class _DashboardBodyState extends State<DashboardBody> {
       },
       displacement: top + 40,
       onRefresh: () async {
-        clashMainNotifier.clashEvent.ipInfo.markDirty();
+        clashMainNotifier.clashEvent.ipInfo.refresh();
         await [
           clashMainNotifier.clashEvent.ipInfo.valueAsync,
           clashMainNotifier.getData(),

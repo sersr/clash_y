@@ -21,6 +21,12 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
   );
 
   @override
+  void initState() {
+    _controller;
+    super.initState();
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -322,7 +328,7 @@ class __SettingsState extends State<_Settings>
       ApplicationListController.provider.watch(context);
 
   late final TabController _tabController;
-  late final _modeRef = Ref.providerRef(onChanged: _syncTab);
+  late final _modeRef = Ref.providerRef(owner: this, onChanged: _syncTab);
 
   @override
   void initState() {

@@ -12,8 +12,8 @@ import 'clash_controller.dart';
 class ConfigsController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ConfigsController());
-  ClashEvent get clashEvent => ClashEvent.provider.hold(ref).value;
-  ClashController get clash => ClashController.provider.hold(ref).value;
+  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
+  ClashController get clash => ClashController.provider.hold(selfRef);
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
@@ -21,8 +21,8 @@ class ConfigsController extends ProviderBase {
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.aMap;
 
   /// 自持的监听 ref：资料表或运行状态变化时重排定时器，不重建 controller。
-  late final _profilesRef = Ref.providerRef(onChanged: _syncAutoUpdates);
-  late final _runningRef = Ref.providerRef(onChanged: _syncAutoUpdates);
+  late final _profilesRef = Ref.providerRef(owner: this, onChanged: _syncAutoUpdates);
+  late final _runningRef = Ref.providerRef(owner: this, onChanged: _syncAutoUpdates);
 
   bool isCurrent(Profile profile) {
     return (profile.id ?? '') == BaseConfig.currentProfile.value;
@@ -159,9 +159,9 @@ class ConfigsController extends ProviderBase {
   Future<void> reloadConfig(Profile profile) async {
     BaseConfig.currentProfile.value = profile.id ?? '';
 
-    // await clashEvent.reloadConfigs(profile);
+    await clashEvent.reloadConfigs(profile);
     await release(const Duration(milliseconds: 300));
-    // sync(profile);
+    sync(profile);
   }
 
   Future<void> updateConfigData(Profile profile, {bool refresh = true}) async {

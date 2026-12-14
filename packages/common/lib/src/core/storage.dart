@@ -66,7 +66,7 @@ mixin StorageEnum<D> on Enum {
   set value(D v) => val.value = v;
 
   void refresh() {
-    final cache = _storage.value(key: this) as StorageValue<D>;
+    final cache = _storage.value(this, key: this) as StorageValue<D>?;
     target.readLate<D>(key, _transform, notifier: cache);
   }
 
@@ -77,11 +77,11 @@ mixin StorageEnum<D> on Enum {
   StorageValue<D> get val => valOwner();
 
   D watch(BuildContext context) {
-    return _storage.watch(context, this, key: this).value;
+    return _storage.watch(context, this, key: this).watch(context);
   }
 
   StorageValue<D> valOwner() {
-    return _storage.get(this, key: this).value as StorageValue<D>;
+    return _storage.ref(this, key: this) as StorageValue<D>;
   }
 
   StorageValue<D> _getVal() {
@@ -130,19 +130,23 @@ mixin StorageMixin {
       return n;
     }
 
-    ValueNotifier<T?> obx;
+    StorageValue<T?> obx;
 
     if (v != null) {
-      obx = ValueNotifier<T>(v);
+      obx = StorageValue<T>(v);
     } else {
       obx = .new(v);
     }
+    final Ref ref = .providerRef(
+      owner: obx,
+      onChanged: () {
+        _saveData(key, obx.value);
+      },
+    );
 
-    obx.addListener(() {
-      _saveData(key, obx.value);
-    });
+    obx.hold(ref);
 
-    return .new(obx as ValueNotifier<T>);
+    return obx as StorageValue<T>;
   }
 
   T? _read<T>(Object key, StorageTransform transform) {
@@ -170,4 +174,6 @@ mixin StorageMixin {
   }
 }
 
-typedef StorageValue<T> = ValueNotifierRefDelegate<T>;
+class StorageValue<T> extends ValueNotifierRef<T> with StrongNotifierMixin {
+  new(super.value);
+}
