@@ -25,7 +25,7 @@ class ClashConnectionController extends ProviderBase {
   bool get listening => _sub != null;
   final interval = Duration(seconds: 1).val;
 
-  late final Ref _indexRef = .providerRef(owner: this, 
+  late final Ref _indexRef = .new(
     onChanged: () {
       toggle(homeIndex.value == 2);
     },
@@ -36,8 +36,6 @@ class ClashConnectionController extends ProviderBase {
     homeIndex.watch(_indexRef);
     super.onInit();
   }
-
-
 
   void watchConnections() {
     _sub?.cancel();

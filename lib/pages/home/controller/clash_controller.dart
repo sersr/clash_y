@@ -22,15 +22,29 @@ class ClashController extends ProviderBase {
   final _boot = Stopwatch()..start();
 
   bool get _isBooting => _boot.elapsed < const Duration(seconds: 30);
-  final _mainChangedNotifier = (<String, AV<int>>{});
+  final _mainChangedNotifier = <String, int>{}.aMap;
 
   final _delayQueue = TaskQueue(channels: 10);
-  AV<int> getSelector(String key) {
-    return _mainChangedNotifier.putIfAbsent(key, () {
-      _delayQueue.run(() => getDelay(key));
-      return (-1).val;
-    });
+
+  int getSelector(String key) {
+    // .ns: autoHold
+    return proxyDelay.read(key);
   }
+
+  void updateProxyDelay(String key, int delay) {
+    _mainChangedNotifier[key] = delay;
+  }
+
+  late final proxyDelay = InstanceCreatorParams<int, String>((ref) {
+    final key = ref.params;
+
+    int proxyDelay() {
+      _delayQueue.run(() => getDelay(key));
+      return -1;
+    }
+
+    return _mainChangedNotifier.watch(ref).putIfAbsent(key, proxyDelay);
+  });
 
   final DataStatusScopeDy<ProxiesData> _data = .idle();
   ProxiesData? get data => _data.data.data;
@@ -84,14 +98,13 @@ class ClashController extends ProviderBase {
   // 重新取到的是另一个对象，之前的监听就失效了（见 StorageEnum 的注释）。
   final tunEnabled = SettingsHive.tunEnabled.val;
   final mode = SettingsHive.mode.val;
+  final currentProfile = BaseConfig.currentProfile.val;
 
   /// 自持的监听 ref：设置项变化时回调本对象，而不是把整个 controller 重建。
-  late final _tunRef = Ref.providerRef(owner: this, onChanged: _onTunChanged);
-  late final _modeRef = Ref.providerRef(owner: this, onChanged: _onModeChanged);
-  late final _isRunningRef = Ref.providerRef(owner: this, 
-    onChanged: () => clashEvent.ipInfo.refresh(),
-  );
-
+  late final _tunRef = Ref(onChanged: _onTunChanged);
+  late final _modeRef = Ref(onChanged: _onModeChanged);
+  late final _isRunningRef = Ref(onChanged: () => clashEvent.ipInfo.refresh());
+  late final _clearDelays = Ref(onChanged: removeProxyDelay);
   @override
   void onInit() {
     super.onInit();
@@ -107,6 +120,7 @@ class ClashController extends ProviderBase {
     tunEnabled.watch(_tunRef);
     mode.watch(_modeRef);
     _isRunning.watch(_isRunningRef);
+    currentProfile.watch(_clearDelays);
 
     startLoop();
     _loop();
@@ -122,6 +136,7 @@ class ClashController extends ProviderBase {
     _tunRef.dispose();
     _modeRef.dispose();
     _isRunningRef.dispose();
+    _clearDelays.dispose();
 
     appLifecycleListener.dispose();
     super.onDispose();
@@ -447,8 +462,7 @@ class ClashController extends ProviderBase {
   }
 
   void removeProxyDelay() {
-    final list = proxyKeys.toList();
-    _mainChangedNotifier.removeWhere((e, _) => list.contains(e));
+    _mainChangedNotifier.clear();
   }
 
   Future<void> selectProxy(String selector, String proxy) async {
@@ -463,7 +477,7 @@ class ClashController extends ProviderBase {
     await _initialization;
     final delay = await clashEvent.clashApi.getDelay(proxy, 3000, testUrl);
 
-    getSelector(proxy).value = delay?.delay ?? 0;
+    updateProxyDelay(proxy, delay?.delay ?? 0);
   }
 
   StreamSubscription? _log;

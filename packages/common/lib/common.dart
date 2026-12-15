@@ -14,6 +14,7 @@ export 'src/constants.dart';
 /// core
 export 'src/core/data_status.dart';
 export 'src/core/storage.dart';
+export 'src/core/compute.dart';
 
 ///
 export 'src/data/_g.dart';

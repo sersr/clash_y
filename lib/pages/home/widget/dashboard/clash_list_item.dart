@@ -114,7 +114,6 @@ class _ProxyCardState extends State<ProxyCard> {
   @override
   Widget build(BuildContext context) {
     final clashMainNotifier = ClashController.provider.watch(context);
-    final select = clashMainNotifier.getSelector(widget.itemName);
 
     return InkButton(
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -158,7 +157,7 @@ class _ProxyCardState extends State<ProxyCard> {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 borderRadius: BorderRadius.circular(5),
                 child: ((BuildContext context) {
-                  final value = select.watch(context);
+                  final value = clashMainNotifier.getSelector(widget.itemName);
                   final timeout = value == 0;
                   final test = value == -1;
                   var delayStr = timeout

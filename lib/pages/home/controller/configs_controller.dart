@@ -21,8 +21,8 @@ class ConfigsController extends ProviderBase {
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.aMap;
 
   /// 自持的监听 ref：资料表或运行状态变化时重排定时器，不重建 controller。
-  late final _profilesRef = Ref.providerRef(owner: this, onChanged: _syncAutoUpdates);
-  late final _runningRef = Ref.providerRef(owner: this, onChanged: _syncAutoUpdates);
+  late final _profilesRef = Ref(onChanged: _syncAutoUpdates);
+  late final _runningRef = Ref(onChanged: _syncAutoUpdates);
 
   bool isCurrent(Profile profile) {
     return (profile.id ?? '') == BaseConfig.currentProfile.value;

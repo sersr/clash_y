@@ -21,11 +21,11 @@ extension ProfileExt on Profile {
       final script = SettingsHive.getScript(scriptId)?.script;
 
       final file = filePath;
-      final res = await compute((_) async {
+      final res = await isolateRun(() async {
         Map<String, dynamic> data = await getConfigMap(file);
         if (script == null) return data;
         return _runScript(script, data);
-      }, null);
+      });
 
       return res;
     } catch (e, s) {

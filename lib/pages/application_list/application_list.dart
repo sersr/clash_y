@@ -74,7 +74,7 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
     final body = Column(
       children: [
         BaseAppBar(
-          leading: (BuildContext context, ProviderRef ref) {
+          leading: (BuildContext context, Ref ref) {
             final hasChanged = _controller.hasChanged.watch(ref);
             return PopScope(
               canPop: !hasChanged,
@@ -328,7 +328,7 @@ class __SettingsState extends State<_Settings>
       ApplicationListController.provider.watch(context);
 
   late final TabController _tabController;
-  late final _modeRef = Ref.providerRef(owner: this, onChanged: _syncTab);
+  late final _modeRef = Ref(onChanged: _syncTab);
 
   @override
   void initState() {

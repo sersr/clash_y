@@ -211,7 +211,7 @@ class DataStatusScope<T, R> with ChangeNotifier {
   AV<DataStatus<T, R>> get raw => _data;
   DataStatus<T, R> watch(BuildContext context) => _data.watch(context);
 
-  late final Ref _ref = .providerRef(owner: this, onChanged: notifyListeners);
+  late final Ref _ref = Ref(onChanged: notifyListeners);
 
   DataCache<T, R> idle(T? data) {
     final lastData = _data.value;

@@ -155,7 +155,7 @@ mixin StorageMixin {
 class StorageValue<D>
     with
         RefListenableMixin,
-        RefNodeMixin<ProviderRef>,
+        RefNodeMixin<Ref>,
         NotifierRefMixin,
         ValueListenableRefMixin<D>,
         StrongNotifierMixin {
@@ -163,7 +163,7 @@ class StorageValue<D>
     watch(_ref);
   }
 
-  late final Ref _ref = .providerRef(onChanged: _onChanged, owner: this);
+  late final Ref _ref = Ref(onChanged: _onChanged);
 
   final Object? arg;
   final StorageEnum<D> storageItem;

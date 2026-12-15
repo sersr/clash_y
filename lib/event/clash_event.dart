@@ -31,7 +31,7 @@ final class ClashEvent extends ProviderBase {
   final _mode = SettingsHive.mode.val;
 
   /// 自持的监听 ref：任一设置变化都合并成一次 [scheduleApply]。
-  late final _settingsRef = Ref.providerRef(owner: this, onChanged: scheduleApply);
+  late final _settingsRef = Ref(onChanged: scheduleApply);
 
   /// 5 个设置项都 [Ref] 到同一个 ref 上，写法和顺序与旧版合并监听一致。
   void _holdSettings(Ref ref) {
