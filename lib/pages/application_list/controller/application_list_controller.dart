@@ -113,7 +113,7 @@ class ApplicationListController extends ProviderBase {
     super.onInit();
     listener = .new(
       onResume: () {
-        if (_loadError.value != null || applications.isEmpty) {
+        if (_loadError.value != null || applications.length < 2) {
           loadApplications();
         }
       },
