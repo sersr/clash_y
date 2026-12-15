@@ -18,7 +18,7 @@ class _DashboardActionState extends State<DashboardAction>
   ClashController get controller => ClashController.provider.watch(context);
   late TabController tabController;
 
-  // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.hold(...) 的话，
+  // 持有引用：val 本身是弱引用，只写 SettingsHive.mode.val.watch(...) 的话，
   // 对象被回收后监听就挂在了一个再也拿不到的对象上（见 StorageEnum 的注释）。
   late final mode = SettingsHive.mode.val;
   late final _modeRef = Ref.providerRef(owner: this, onChanged: updateTabController);
@@ -30,7 +30,7 @@ class _DashboardActionState extends State<DashboardAction>
       initialIndex: mode.value.index,
       vsync: this,
     );
-    mode.hold(_modeRef);
+    mode.watch(_modeRef);
     super.initState();
   }
 

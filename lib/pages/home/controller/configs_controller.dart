@@ -12,8 +12,8 @@ import 'clash_controller.dart';
 class ConfigsController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ConfigsController());
-  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
-  ClashController get clash => ClashController.provider.hold(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
+  ClashController get clash => ClashController.provider.watch(selfRef);
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};
@@ -34,16 +34,16 @@ class ConfigsController extends ProviderBase {
   /// 这些会变的字段，profiles 一刷新同一个 id 就成了新 key，旧槽位还会留着
   /// 读取者的 ref，监听者会随刷新次数累积。
   late final isCurrentHandle = InstanceCreatorParams<bool, String>((ref) {
-    return ref.params == BaseConfig.currentProfile.value;
+    return ref.params == BaseConfig.currentProfile.val.watch(ref);
   });
 
   @override
   void onInit() {
     super.onInit();
-    profiles.hold(_profilesRef);
+    profiles.watch(_profilesRef);
     _syncAutoUpdates();
 
-    clash.isRunningRaw.hold(_runningRef);
+    clash.isRunningRaw.watch(_runningRef);
   }
 
   @override

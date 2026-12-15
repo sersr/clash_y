@@ -63,29 +63,47 @@ mixin StorageMixinHive on StorageMixin {
 mixin StorageEnum<D> on Enum {
   StorageMixin get target;
   D get value => val.value;
+
   set value(D v) => val.value = v;
 
-  void refresh() {
-    final cache = _storage.value(this, key: this) as StorageValue<D>?;
-    target.readLate<D>(key, _transform, notifier: cache);
+  void refresh({Object? arg}) {
+    final item = StorageValue.provider.value((this, arg));
+    item?.reset();
   }
 
-  static final _storage = InstanceCreatorParams<StorageValue, StorageEnum>(
-    (ref) => ref.params._getVal(),
-  );
-
-  StorageValue<D> get val => valOwner();
-
-  D watch(BuildContext context) {
-    return _storage.watch(context, this, key: this).watch(context);
+  D watch(BuildContext context, {Object? arg}) {
+    return StorageValue.provider.watch(context, (this, arg)).watch(context);
   }
 
-  StorageValue<D> valOwner() {
-    return _storage.ref(this, key: this) as StorageValue<D>;
+  D read({Object? arg}) {
+    return StorageValue.provider.ref((this, arg)).value;
   }
 
-  StorageValue<D> _getVal() {
-    return target.readLate<D>(key, _transform);
+  void setValue(D value, {Object? arg}) {
+    StorageValue.provider.ref((this, arg)).value = value;
+  }
+
+  StorageValue<D> get val {
+    return StorageValue.provider.ref((this, null)) as StorageValue<D>;
+  }
+
+  StorageValue<D> valArg(Object? arg) {
+    return StorageValue.provider.ref((this, arg)) as StorageValue<D>;
+  }
+
+  StorageValue<D> _create(Object? arg) {
+    return .arg(this, arg);
+  }
+
+  D _getValue(Object? arg) {
+    final t = _transform();
+    return target._read<D>(keyArg(arg), t) ?? t.defaultValue;
+  }
+
+  Object keyArg(Object? arg) => key;
+
+  Future<void> _saveValue(D? value) {
+    return target._saveData(key, value);
   }
 
   dynamic get key => this;
@@ -93,14 +111,6 @@ mixin StorageEnum<D> on Enum {
   StorageTransform _transform() => transform;
 
   StorageTransform get transform;
-}
-
-mixin StorageEnumV<D, T> on StorageEnum<D> {
-  StorageValue<D> alArg(T arg) {
-    return target.readLate<D>(keyArg(arg), _transform);
-  }
-
-  Object keyArg(T arg) => key;
 }
 
 mixin StorageMixin {
@@ -115,38 +125,6 @@ mixin StorageMixin {
       Log.w(e);
     }
     return null;
-  }
-
-  StorageValue<T> readLate<T>(
-    Object key,
-    StorageTransform Function() transform, {
-    StorageValue<T>? notifier,
-  }) {
-    final t = transform();
-
-    final v = _read<T>(key, t) ?? t.defaultValue;
-    if (notifier case var n?) {
-      n.value = v;
-      return n;
-    }
-
-    StorageValue<T?> obx;
-
-    if (v != null) {
-      obx = StorageValue<T>(v);
-    } else {
-      obx = .new(v);
-    }
-    final Ref ref = .providerRef(
-      owner: obx,
-      onChanged: () {
-        _saveData(key, obx.value);
-      },
-    );
-
-    obx.hold(ref);
-
-    return obx as StorageValue<T>;
   }
 
   T? _read<T>(Object key, StorageTransform transform) {
@@ -174,6 +152,59 @@ mixin StorageMixin {
   }
 }
 
-class StorageValue<T> extends ValueNotifierRef<T> with StrongNotifierMixin {
-  new(super.value);
+class StorageValue<D>
+    with
+        RefListenableMixin,
+        RefNodeMixin<ProviderRef>,
+        NotifierRefMixin,
+        ValueListenableRefMixin<D>,
+        StrongNotifierMixin {
+  new arg(this.storageItem, this.arg) {
+    watch(_ref);
+  }
+
+  late final Ref _ref = .providerRef(onChanged: _onChanged, owner: this);
+
+  final Object? arg;
+  final StorageEnum<D> storageItem;
+
+  static final provider =
+      InstanceCreatorParams<StorageValue, (StorageEnum, Object?)>.withoutRef((
+        params,
+      ) {
+        final (target, arg) = params;
+        return target._create(arg);
+      });
+
+  late D _value = _read;
+  D get _read => storageItem._getValue(arg);
+
+  @override
+  set value(D value) {
+    if (_read == value) return;
+    _value = value;
+    notifyListeners();
+  }
+
+  Future<void>? _future;
+  Future<void>? get future => _future;
+
+  void _onChanged() {
+    _future = storageItem._saveValue(value);
+  }
+
+  @override
+  D readValue() {
+    return _value;
+  }
+
+  void reset() {
+    value = _read;
+  }
+
+  @override
+  void dispose() {
+    _ref.dispose();
+    super.dispose();
+  }
 }

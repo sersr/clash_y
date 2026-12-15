@@ -30,11 +30,11 @@ class ApplicationListController extends ProviderBase {
   final showNoInternetApps = false.val;
 
   late final _isSelectedAll = ((Ref ref) {
-    final selected = _selectedPackages.hold(ref);
+    final selected = _selectedPackages.watch(ref);
     if (selected.isEmpty) {
       return false;
     }
-    final visible = _filteredApplications.hold(ref);
+    final visible = _filteredApplications.watch(ref);
     if (visible.isEmpty) {
       return false;
     }
@@ -45,11 +45,11 @@ class ApplicationListController extends ProviderBase {
   NotifierRef<bool> get isSelectedAllRaw => _isSelectedAll;
 
   late final _selectedPackages = ((Ref ref) {
-    final v = mode.hold(ref);
+    final v = mode.watch(ref);
     return switch (v) {
       .none => const <String>{},
-      .blackList => Set<String>.unmodifiable(blackList.hold(ref)),
-      .whiteList => Set<String>.unmodifiable(whiteList.hold(ref)),
+      .blackList => Set<String>.unmodifiable(blackList.watch(ref)),
+      .whiteList => Set<String>.unmodifiable(whiteList.watch(ref)),
     };
   }).val;
 
@@ -59,10 +59,10 @@ class ApplicationListController extends ProviderBase {
   NotifierRef<Set<String>> get selectedPackagesRaw => _selectedPackages;
 
   late final _filteredApplications = ((Ref ref) {
-    final query = _searchText.hold(ref).trim().toLowerCase();
-    final showSys = showSystemApps.hold(ref);
-    final showNo = showNoInternetApps.hold(ref);
-    final apps = _applications.hold(ref);
+    final query = _searchText.watch(ref).trim().toLowerCase();
+    final showSys = showSystemApps.watch(ref);
+    final showNo = showNoInternetApps.watch(ref);
+    final apps = _applications.watch(ref);
     final isEmpty = query.isEmpty;
 
     return apps.where((application) {
@@ -95,13 +95,13 @@ class ApplicationListController extends ProviderBase {
   AV<String?> get loadErrorRaw => _loadError;
 
   late final hasChanged = ((Ref ref) {
-    if (!equal.equals(_storedBlackList.hold(ref), blackList.hold(ref))) {
+    if (!equal.equals(_storedBlackList.watch(ref), blackList.watch(ref))) {
       return true;
     }
-    if (!equal.equals(_storedWhiteList.hold(ref), whiteList.hold(ref))) {
+    if (!equal.equals(_storedWhiteList.watch(ref), whiteList.watch(ref))) {
       return true;
     }
-    return mode.hold(ref) != _storedMode.hold(ref);
+    return mode.watch(ref) != _storedMode.watch(ref);
   }).val;
 
   int _loadGeneration = 0;
@@ -174,7 +174,7 @@ class ApplicationListController extends ProviderBase {
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = ClashController.provider.hold(selfRef);
+    final controller = ClashController.provider.watch(selfRef);
     controller.restart().catchError((Object e, StackTrace s) {
       Log.e('restart clash after application list change failed: $e\n$s');
     });

@@ -15,17 +15,17 @@ class ScriptEditController
 
   String initText = '';
   late final name = ((Ref ref) {
-    return titleController.al.hold(ref).text;
+    return titleController.al.watch(ref).text;
   }).val;
 
   late final CodeLineEditingController controller;
   String get scriptName => name.value.isEmpty ? 'New Script' : name.value;
 
   late final canPop = ((Ref ref) {
-    final current = name.hold(ref);
+    final current = name.watch(ref);
     // The editor's undo stack is a plain field on the controller; hold the
     // node only to rebuild when the document changes.
-    controller.al.hold(ref);
+    controller.al.watch(ref);
     return current == _initName && !controller.canUndo;
   }).val;
 

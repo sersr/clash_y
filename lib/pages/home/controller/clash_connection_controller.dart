@@ -10,9 +10,9 @@ class ClashConnectionController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashConnectionController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
 
-  ValueNotifierRef<int> get homeIndex => homeTabIndex.hold(selfRef);
+  ValueNotifierRef<int> get homeIndex => homeTabIndex.watch(selfRef);
 
   final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;
@@ -33,7 +33,7 @@ class ClashConnectionController extends ProviderBase {
 
   @override
   void onInit() {
-    homeIndex.hold(_indexRef);
+    homeIndex.watch(_indexRef);
     super.onInit();
   }
 

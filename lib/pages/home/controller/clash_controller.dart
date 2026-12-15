@@ -13,7 +13,7 @@ class ClashController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.hold(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -104,9 +104,9 @@ class ClashController extends ProviderBase {
       if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
 
-    tunEnabled.hold(_tunRef);
-    mode.hold(_modeRef);
-    _isRunning.hold(_isRunningRef);
+    tunEnabled.watch(_tunRef);
+    mode.watch(_modeRef);
+    _isRunning.watch(_isRunningRef);
 
     startLoop();
     _loop();

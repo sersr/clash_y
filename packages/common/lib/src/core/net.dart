@@ -28,7 +28,7 @@ final class RetryNetTask {
     required this.run,
     required this.onCancel,
   }) {
-    state?.scope.keyVal.hold(ref);
+    state?.scope.keyVal.watch(ref);
   }
   late final Ref ref = .providerRef(owner: this, onChanged: _listenScope);
   final RetryInterceptor owner;
