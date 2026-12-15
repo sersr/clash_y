@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:common/common.dart';
 import 'package:file/file.dart';
+import 'package:flutter/foundation.dart';
 import 'package:nop/utils.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_writer/yaml_writer.dart';
@@ -18,8 +19,9 @@ Future<void> syncConfigDotYaml(Profile profile) async {
   if (path != configYaml.path) {
     try {
       var data = await profile.getConfigData();
-
-      await configYaml.writeAsString(YamlWriter().write(data));
+      await compute((_) async {
+        await configYaml.writeAsString(YamlWriter().write(data));
+      }, null);
     } catch (e) {
       Log.e(e);
     }

@@ -18,10 +18,16 @@ extension ProfileExt on Profile {
   Future<Map<String, dynamic>> _getConfigData() async {
     Map<String, dynamic> data = {};
     try {
-      data = await getConfigMap(filePath);
-      final script = SettingsHive.getScript(scriptId);
-      if (script == null) return data;
-      return _runScript(script.script, data);
+      final script = SettingsHive.getScript(scriptId)?.script;
+
+      final file = filePath;
+      final res = await compute((_) async {
+        Map<String, dynamic> data = await getConfigMap(file);
+        if (script == null) return data;
+        return _runScript(script, data);
+      }, null);
+
+      return res;
     } catch (e, s) {
       Log.e('$e\n$s');
       return data;
@@ -37,7 +43,10 @@ extension ProfileExt on Profile {
   /// The service runs the same script in Go when it refreshes a profile; this
   /// copy produces the config the app writes before the service is asked to
   /// refresh.
-  Map<String, dynamic> _runScript(String script, Map<String, dynamic> data) {
+  static Map<String, dynamic> _runScript(
+    String script,
+    Map<String, dynamic> data,
+  ) {
     final js = JSInterpreter();
     js.setGlobal('profileConfig', data);
     js.eval(script);
