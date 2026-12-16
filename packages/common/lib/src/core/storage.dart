@@ -67,32 +67,40 @@ mixin StorageEnum<D> on Enum {
   set value(D v) => val.value = v;
 
   void refresh({Object? arg}) {
-    final item = StorageValue.provider.value((this, arg));
-    item?.reset();
+    _cachedValue(arg)?.reset();
   }
 
   D watch(BuildContext context, {Object? arg}) {
-    return StorageValue.provider.watch(context, (this, arg)).watch(context);
+    return _valueOf(arg).watch(context);
   }
 
   D read({Object? arg}) {
-    return StorageValue.provider.ref((this, arg)).value;
+    return _valueOf(arg).value;
   }
 
   void setValue(D value, {Object? arg}) {
-    StorageValue.provider.ref((this, arg)).value = value;
+    _valueOf(arg).value = value;
   }
 
-  StorageValue<D> get val {
-    return StorageValue.provider.ref((this, null)) as StorageValue<D>;
+  StorageValue<D> get val => _valueOf(null);
+
+  StorageValue<D> valArg(Object? arg) => _valueOf(arg);
+
+  StorageValue<D> _valueOf(Object? arg) {
+    final cached = _cachedValue(arg);
+    if (cached != null) return cached;
+    final value = StorageValue<D>.arg(this, arg);
+    StorageValue._caches[(this, arg)] = WeakReference(value);
+    return value;
   }
 
-  StorageValue<D> valArg(Object? arg) {
-    return StorageValue.provider.ref((this, arg)) as StorageValue<D>;
-  }
-
-  StorageValue<D> _create(Object? arg) {
-    return .arg(this, arg);
+  StorageValue<D>? _cachedValue(Object? arg) {
+    final key = (this, arg);
+    final ref = StorageValue._caches[key];
+    final cached = ref?.target;
+    if (cached is StorageValue<D>) return cached;
+    if (ref != null) StorageValue._caches.remove(key);
+    return null;
   }
 
   D _getValue(Object? arg) {
@@ -157,8 +165,7 @@ class StorageValue<D>
         RefListenableMixin,
         RefNodeMixin<Ref>,
         NotifierRefMixin,
-        ValueListenableRefMixin<D>,
-        RefKeeperMixin {
+        ValueListenableRefMixin<D> {
   new arg(this.storageItem, this.arg) {
     watch(_ref);
   }
@@ -168,14 +175,8 @@ class StorageValue<D>
   final Object? arg;
   final StorageEnum<D> storageItem;
 
-  static final provider =
-      InstanceCreatorParams<StorageValue, (StorageEnum, Object?)>.withoutRef((
-        params,
-      ) {
-        final (target, arg) = params;
-        return target._create(arg);
-      });
-
+  static final _caches =
+      <(StorageEnum, Object? arg), WeakReference<StorageValue>>{};
   late D _value = _read;
   D get _read => storageItem._getValue(arg);
 
@@ -204,6 +205,10 @@ class StorageValue<D>
 
   @override
   void dispose() {
+    final key = (storageItem, arg);
+    if (identical(StorageValue._caches[key]?.target, this)) {
+      StorageValue._caches.remove(key);
+    }
     _ref.dispose();
     super.dispose();
   }
