@@ -12,8 +12,8 @@ import 'clash_controller.dart';
 class ConfigsController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ConfigsController());
-  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
-  ClashController get clash => ClashController.provider.watch(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(this);
+  ClashController get clash => ClashController.provider.watch(this);
 
   /// Periodic profile refreshes, keyed by profile id.
   final _autoUpdates = <String, AutoUpdateProfile>{};

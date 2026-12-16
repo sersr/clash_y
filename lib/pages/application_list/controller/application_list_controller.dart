@@ -174,7 +174,7 @@ class ApplicationListController extends ProviderBase {
     SettingsHive.disAllowApplications.value = blackList.value.toList();
     SettingsHive.applicationListMode.value = mode.value;
 
-    final controller = ClashController.provider.watch(selfRef);
+    final controller = ClashController.provider.watch(this);
     controller.restart().catchError((Object e, StackTrace s) {
       Log.e('restart clash after application list change failed: $e\n$s');
     });

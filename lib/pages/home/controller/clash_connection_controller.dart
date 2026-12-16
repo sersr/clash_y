@@ -10,9 +10,9 @@ class ClashConnectionController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashConnectionController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(this);
 
-  ValueNotifierRef<int> get homeIndex => homeTabIndex.watch(selfRef);
+  ValueNotifierRef<int> get homeIndex => homeTabIndex.watch(this);
 
   final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;

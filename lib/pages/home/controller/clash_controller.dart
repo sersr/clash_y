@@ -13,7 +13,7 @@ class ClashController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.watch(selfRef);
+  ClashEvent get clashEvent => ClashEvent.provider.watch(this);
 
   final handle1 = SliverOverlapAbsorberHandle();
 

@@ -158,7 +158,7 @@ class StorageValue<D>
         RefNodeMixin<Ref>,
         NotifierRefMixin,
         ValueListenableRefMixin<D>,
-        StrongNotifierMixin {
+        RefKeeperMixin {
   new arg(this.storageItem, this.arg) {
     watch(_ref);
   }
