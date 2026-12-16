@@ -7,7 +7,7 @@ class ProfileScriptController extends ProviderBase {
 
   late final scripts = ((Ref ref) {
     return SettingsHive.scripts.val
-        .watch(ref)
+        .watchRef(ref)
         .map((k, v) => .new(k, (id: k, data: v)))
         .values
         .toList();

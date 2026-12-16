@@ -16,7 +16,7 @@ final class _Controller extends ProviderBase {
 
   AV<ProfileScriptModel?> selected = .new(null);
   late final scripts = ((Ref ref) {
-    return SettingsHive.scripts.val.watch(ref).values.toList();
+    return SettingsHive.scripts.val.watchRef(ref).values.toList();
   }).val;
 }
 

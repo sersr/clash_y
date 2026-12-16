@@ -193,7 +193,7 @@ class DataStatusScope<T, R> with ChangeNotifier {
     : this._(.new(.failure(data, error, stackTrace)));
 
   void _init() {
-    _data.watch(_ref);
+    _data.watchRef(_ref);
   }
 
   @override

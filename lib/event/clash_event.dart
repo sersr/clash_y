@@ -35,12 +35,12 @@ final class ClashEvent extends ProviderBase {
 
   /// 5 个设置项都 [Ref] 到同一个 ref 上，写法和顺序与旧版合并监听一致。
   void _holdSettings(Ref ref) {
-    _mixedPort.watch(ref);
-    _allowLan.watch(ref);
-    _ipv6.watch(ref);
-    _logLevel.watch(ref);
-    _tunStack.watch(ref);
-    _mode.watch(ref);
+    _mixedPort.watchRef(ref);
+    _allowLan.watchRef(ref);
+    _ipv6.watchRef(ref);
+    _logLevel.watchRef(ref);
+    _tunStack.watchRef(ref);
+    _mode.watchRef(ref);
   }
 
   void updateMode(SettingMode mode) {
@@ -114,7 +114,7 @@ final class ClashEvent extends ProviderBase {
 
   late final _currentProfile = ((Ref ref) async {
     final path = await _initConfig();
-    return BaseConfig.currentProfileData.watch(ref).toClashProfile(path);
+    return BaseConfig.currentProfileData.watchRef(ref).toClashProfile(path);
   }).val;
 
   /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。

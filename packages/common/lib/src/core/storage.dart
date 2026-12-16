@@ -167,7 +167,7 @@ class StorageValue<D>
         NotifierRefMixin,
         ValueListenableRefMixin<D> {
   new arg(this.storageItem, this.arg) {
-    watch(_ref);
+    watchRef(_ref);
   }
 
   late final Ref _ref = Ref(onChanged: _onChanged);

@@ -78,8 +78,8 @@ enum BaseConfig<T> with StorageEnum<T> {
   }
 
   static final currentProfileData = InstanceCreator((ref) {
-    final id = currentProfile.val.watch(ref);
-    final v = profiles.val.watch(ref)[id] ?? Profile();
+    final id = currentProfile.val.watchRef(ref);
+    final v = profiles.val.watchRef(ref)[id] ?? Profile();
     return v;
   });
 }

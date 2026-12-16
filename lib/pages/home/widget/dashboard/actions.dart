@@ -30,7 +30,7 @@ class _DashboardActionState extends State<DashboardAction>
       initialIndex: mode.value.index,
       vsync: this,
     );
-    mode.watch(_modeRef);
+    mode.watchRef(_modeRef);
     super.initState();
   }
 

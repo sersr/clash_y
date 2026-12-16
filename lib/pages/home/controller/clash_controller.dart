@@ -13,7 +13,7 @@ class ClashController extends ProviderBase {
   new();
   static final provider = InstanceCreator((ref) => ClashController());
 
-  ClashEvent get clashEvent => ClashEvent.provider.watch(this);
+  ClashEvent get clashEvent => ClashEvent.provider.watchProvider(this);
 
   final handle1 = SliverOverlapAbsorberHandle();
 
@@ -43,7 +43,7 @@ class ClashController extends ProviderBase {
       return -1;
     }
 
-    return _mainChangedNotifier.watch(ref).putIfAbsent(key, proxyDelay);
+    return _mainChangedNotifier.watchRef(ref).putIfAbsent(key, proxyDelay);
   });
 
   final DataStatusScopeDy<ProxiesData> _data = .idle();
@@ -117,10 +117,10 @@ class ClashController extends ProviderBase {
       if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
 
-    tunEnabled.watch(_tunRef);
-    mode.watch(_modeRef);
-    _isRunning.watch(_isRunningRef);
-    currentProfile.watch(_clearDelays);
+    tunEnabled.watchRef(_tunRef);
+    mode.watchRef(_modeRef);
+    _isRunning.watchRef(_isRunningRef);
+    currentProfile.watchRef(_clearDelays);
 
     startLoop();
     _loop();

@@ -75,7 +75,7 @@ class _ApplicationListPageState extends State<ApplicationListPage> {
       children: [
         BaseAppBar(
           leading: (BuildContext context, Ref ref) {
-            final hasChanged = _controller.hasChanged.watch(ref);
+            final hasChanged = _controller.hasChanged.watchRef(ref);
             return PopScope(
               canPop: !hasChanged,
               onPopInvokedWithResult: (didPop, result) async {
@@ -339,7 +339,7 @@ class __SettingsState extends State<_Settings>
       initialIndex: controller.mode.value.index,
       vsync: this,
     );
-    controller.mode.watch(_modeRef);
+    controller.mode.watchRef(_modeRef);
   }
 
   @override
