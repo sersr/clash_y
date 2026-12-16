@@ -5,14 +5,26 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ProfileScriptPage extends StatefulWidget {
+class ProfileScriptPage extends StatelessWidget {
   const new({super.key});
 
   @override
-  State<ProfileScriptPage> createState() => _ProfileScriptPageState();
+  Widget build(BuildContext context) {
+    return PageScopeHost(
+      debugLabel: 'ProfileScriptPage',
+      builder: (context, scope) => const _ProfileScriptPageView(),
+    );
+  }
 }
 
-class _ProfileScriptPageState extends State<ProfileScriptPage> {
+class _ProfileScriptPageView extends StatefulWidget {
+  const new();
+
+  @override
+  State<_ProfileScriptPageView> createState() => _ProfileScriptPageViewState();
+}
+
+class _ProfileScriptPageViewState extends State<_ProfileScriptPageView> {
   @override
   Widget build(BuildContext context) {
     final appbar = BaseAppBar(

@@ -155,7 +155,7 @@ class _MenuState extends State<_Menu> {
           configs.updateConfigData(widget.item);
         }),
         custom(Icons.edit_note_outlined, "Edit", () async {
-          final controller = ConfigsController.provider.read();
+          final controller = context.readPage(ConfigsController.provider);
           await Future.delayed(.new(milliseconds: 300));
           final res = await updateOrCreateProfile(true, widget.item);
           if (res == null) return;

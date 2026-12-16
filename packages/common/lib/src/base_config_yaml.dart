@@ -35,7 +35,7 @@ Map<String, dynamic> yamlToJson(String yaml) {
 }
 
 Future<String> initConfigPath(Future Function(Profile profile) download) async {
-  final current = BaseConfig.currentProfileData.read();
+  final current = BaseConfig.currentProfileData.value;
 
   final file = configYaml;
   final configDir = file.parent;

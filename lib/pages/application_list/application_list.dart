@@ -333,7 +333,7 @@ class __SettingsState extends State<_Settings>
   @override
   void initState() {
     super.initState();
-    final controller = ApplicationListController.provider.read();
+    final controller = context.readPage(ApplicationListController.provider);
     _tabController = TabController(
       length: ApplicationListMode.values.length,
       initialIndex: controller.mode.value.index,

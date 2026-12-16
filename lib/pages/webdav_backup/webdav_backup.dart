@@ -5,14 +5,26 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class WebDavBackupPage extends StatefulWidget {
+class WebDavBackupPage extends StatelessWidget {
   const WebDavBackupPage({super.key});
 
   @override
-  State<WebDavBackupPage> createState() => _WebDavBackupPageState();
+  Widget build(BuildContext context) {
+    return PageScopeHost(
+      debugLabel: 'WebDavBackupPage',
+      builder: (context, scope) => const _WebDavBackupPageView(),
+    );
+  }
 }
 
-class _WebDavBackupPageState extends State<WebDavBackupPage> {
+class _WebDavBackupPageView extends StatefulWidget {
+  const _WebDavBackupPageView();
+
+  @override
+  State<_WebDavBackupPageView> createState() => _WebDavBackupPageViewState();
+}
+
+class _WebDavBackupPageViewState extends State<_WebDavBackupPageView> {
   WebDavBackupController get controller =>
       WebDavBackupController.provider.watch(context);
 

@@ -77,7 +77,7 @@ enum BaseConfig<T> with StorageEnum<T> {
     }
   }
 
-  static final currentProfileData = InstanceCreator((ref) {
+  static final currentProfileData = NotifierRef<Profile>((ref) {
     final id = currentProfile.val.watchRef(ref);
     final v = profiles.val.watchRef(ref)[id] ?? Profile();
     return v;

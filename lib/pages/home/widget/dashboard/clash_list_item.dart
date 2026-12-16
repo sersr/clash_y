@@ -44,7 +44,7 @@ class _ProxiesGroupState extends State<ProxiesGroup> {
     );
 
     return CustomScrollView(
-      scrollCacheExtent: .viewport(1.2),
+      scrollCacheExtent: .viewport(0.2),
       physics: AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
         // SliverOverlapInjector(handle: clashMainNotifier.handle1),
@@ -157,7 +157,7 @@ class _ProxyCardState extends State<ProxyCard> {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 borderRadius: BorderRadius.circular(5),
                 child: ((BuildContext context) {
-                  final value = clashMainNotifier.getSelector(widget.itemName);
+                  final value = clashMainNotifier.getSelector(context, widget.itemName);
                   final timeout = value == 0;
                   final test = value == -1;
                   var delayStr = timeout

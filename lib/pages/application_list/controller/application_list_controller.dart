@@ -10,7 +10,9 @@ import 'package:nop/nop.dart';
 
 class ApplicationListController extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => ApplicationListController());
+  static final provider = PageInstanceCreator<ApplicationListController>(
+    () => ApplicationListController(),
+  );
 
   final _applications = <InstalledApplication>[].val;
   List<InstalledApplication> get applications => _applications.value;

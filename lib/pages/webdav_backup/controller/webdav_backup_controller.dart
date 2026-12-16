@@ -12,7 +12,9 @@ import 'package:share_plus/share_plus.dart' as share;
 
 class WebDavBackupController extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => WebDavBackupController());
+  static final provider = PageInstanceCreator<WebDavBackupController>(
+    () => WebDavBackupController(),
+  );
 
   final _service = WebDavBackupService();
 

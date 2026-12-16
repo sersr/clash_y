@@ -3,7 +3,9 @@ import 'package:flutter_nop/flutter_nop.dart';
 
 class ProfileScriptController extends ProviderBase {
   new _();
-  static final provider = InstanceCreator((ref) => ProfileScriptController._());
+  static final provider = PageInstanceCreator<ProfileScriptController>(
+    () => ProfileScriptController._(),
+  );
 
   late final scripts = ((Ref ref) {
     return SettingsHive.scripts.val

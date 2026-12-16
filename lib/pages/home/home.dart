@@ -7,7 +7,7 @@ import 'clash_config_url.dart';
 import 'clash_connections.dart';
 import 'widget/dashboard/clash_home.dart';
 
-final homeTabIndex = InstanceCreator.withoutRef(() => 0.val);
+final homeTabIndex = 0.val;
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -17,7 +17,7 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  ValueNotifierRef<int> get index => homeTabIndex.watch(context);
+  ValueNotifierRef<int> get index => homeTabIndex;
   @override
   Widget build(BuildContext context) {
     final children = [

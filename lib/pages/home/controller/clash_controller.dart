@@ -11,7 +11,9 @@ import 'package:nop/nop.dart';
 
 class ClashController extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => ClashController());
+  static final provider = PageInstanceCreator<ClashController>.shared(
+    () => ClashController(),
+  );
 
   ClashEvent get clashEvent => ClashEvent.provider.watchProvider(this);
 
@@ -26,16 +28,15 @@ class ClashController extends ProviderBase {
 
   final _delayQueue = TaskQueue(channels: 10);
 
-  int getSelector(String key) {
-    // .ns: autoHold
-    return proxyDelay.read(key);
+  int getSelector(BuildContext context, String key) {
+    return proxyDelay.watch(context, key);
   }
 
   void updateProxyDelay(String key, int delay) {
     _mainChangedNotifier[key] = delay;
   }
 
-  late final proxyDelay = InstanceCreatorParams<int, String>((ref) {
+  late final proxyDelay = MultiNotifierRef<int, String>((ref) {
     final key = ref.params;
 
     int proxyDelay() {
@@ -320,7 +321,7 @@ class ClashController extends ProviderBase {
   }
 
   Future<void> _pushProfileToService() async {
-    final profile = BaseConfig.currentProfileData.read();
+    final profile = BaseConfig.currentProfileData.value;
     if (profile.url == null) return;
 
     final clashProfile = profile.toClashProfile(configYaml.parent.path);

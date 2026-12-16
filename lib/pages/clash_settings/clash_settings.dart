@@ -47,7 +47,7 @@ class _ClashSettingsState extends State<ClashSettings> {
               return Text(e.showName);
             }).toList(),
             onTap: (value) {
-              final controller = ClashEvent.provider.read();
+              final controller = context.readPage(ClashEvent.provider);
               controller.updateMode(SettingMode.fromJson(value));
             },
           ),

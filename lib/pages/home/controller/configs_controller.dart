@@ -11,7 +11,9 @@ import 'clash_controller.dart';
 
 class ConfigsController extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => ConfigsController());
+  static final provider = PageInstanceCreator<ConfigsController>.shared(
+    () => ConfigsController(),
+  );
   ClashEvent get clashEvent => ClashEvent.provider.watchProvider(this);
   ClashController get clash => ClashController.provider.watchProvider(this);
 
@@ -33,7 +35,7 @@ class ConfigsController extends ProviderBase {
   /// key 用 id 而不是 [Profile]：`Profile` 的 `==` 包含 `updateTime`/`download`
   /// 这些会变的字段，profiles 一刷新同一个 id 就成了新 key，旧槽位还会留着
   /// 读取者的 ref，监听者会随刷新次数累积。
-  late final isCurrentHandle = InstanceCreatorParams<bool, String>((ref) {
+  late final isCurrentHandle = MultiNotifierRef<bool, String>((ref) {
     return ref.params == BaseConfig.currentProfile.val.watchRef(ref);
   });
 

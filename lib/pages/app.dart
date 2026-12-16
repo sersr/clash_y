@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:clashy/_route/routes.dart';
 import 'package:common/common.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_nop/flutter_nop.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,8 @@ class ClashApp extends StatefulWidget {
 class _ClashAppState extends State<ClashApp> {
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
+    return ProviderContainer(
+      child: MaterialApp.router(
       routerConfig: router,
       restorationScopeId: 'clashy',
       debugShowCheckedModeBanner: false,
@@ -50,6 +52,7 @@ class _ClashAppState extends State<ClashApp> {
       builder: (context, child) {
         return UnFocus(child: child);
       },
+      ),
     );
   }
 }

@@ -8,11 +8,13 @@ import 'package:nop/nop.dart';
 
 class ClashConnectionController extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => ClashConnectionController());
+  static final provider = PageInstanceCreator<ClashConnectionController>.shared(
+    () => ClashConnectionController(),
+  );
 
   ClashEvent get clashEvent => ClashEvent.provider.watchProvider(this);
 
-  ValueNotifierRef<int> get homeIndex => homeTabIndex.watchProvider(this);
+  ValueNotifierRef<int> get homeIndex => homeTabIndex;
 
   final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;

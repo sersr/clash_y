@@ -13,7 +13,9 @@ import '../pages/home/widget/dashboard/ip_addr.dart';
 
 final class ClashEvent extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => ClashEvent());
+  static final provider = PageInstanceCreator<ClashEvent>.shared(
+    () => ClashEvent(),
+  );
 
   String get appConfigPath => G.appConfigPath;
   String get unixSocketPath => G.unixSocketPath;
@@ -182,7 +184,7 @@ final class ClashEvent extends ProviderBase {
   /// 按它来，不写的话改了设置也只在这一轮内存里生效。
   Future<void> _writeSettings() async {
     if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
-    await syncConfigDotYaml(BaseConfig.currentProfileData.read());
+    await syncConfigDotYaml(BaseConfig.currentProfileData.value);
   }
 
   Future<void> _reloadEngine(ClashProfile profile) async {

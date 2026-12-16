@@ -3,16 +3,29 @@ import 'package:common/common.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ScriptSelect extends StatefulWidget {
+class ScriptSelect extends StatelessWidget {
   const new({super.key, this.current});
   final ProfileScriptModel? current;
+
   @override
-  State<ScriptSelect> createState() => _ScriptSelectState();
+  Widget build(BuildContext context) {
+    return PageScopeHost(
+      debugLabel: 'ScriptSelect',
+      builder: (context, scope) => _ScriptSelectView(current: current),
+    );
+  }
+}
+
+class _ScriptSelectView extends StatefulWidget {
+  const new({this.current});
+  final ProfileScriptModel? current;
+  @override
+  State<_ScriptSelectView> createState() => _ScriptSelectState();
 }
 
 final class _Controller extends ProviderBase {
   new();
-  static final provider = InstanceCreator((ref) => _Controller());
+  static final provider = PageInstanceCreator<_Controller>(() => _Controller());
 
   AV<ProfileScriptModel?> selected = .new(null);
   late final scripts = ((Ref ref) {
@@ -20,7 +33,7 @@ final class _Controller extends ProviderBase {
   }).val;
 }
 
-class _ScriptSelectState extends State<ScriptSelect> {
+class _ScriptSelectState extends State<_ScriptSelectView> {
   _Controller get controller => _Controller.provider.watch(context);
   @override
   void initState() {
@@ -115,7 +128,7 @@ class _ScriptItemWidget extends StatelessWidget {
   }
 
   Widget body(BuildContext context) {
-    final _Controller controller = _Controller.provider.read();
+    final _Controller controller = context.readPage(_Controller.provider);
     final isSelected = controller.selected.watch(context)?.id == item.id;
     final nameW = Text(
       item.scriptName,

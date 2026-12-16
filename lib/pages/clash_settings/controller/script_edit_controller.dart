@@ -9,9 +9,11 @@ class ScriptEditController
     init(params.$1, params.$2);
   }
 
-  static final provider = InstanceCreatorParams<ScriptEditController, (ProfileScriptModel? data, String? id)>(
-    (ref) => ScriptEditController(ref.params),
-  );
+  static final provider =
+      PageInstanceCreatorParams<
+        ScriptEditController,
+        (ProfileScriptModel? data, String? id)
+      >((params) => ScriptEditController(params));
 
   String initText = '';
   late final name = ((Ref ref) {

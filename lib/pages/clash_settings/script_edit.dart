@@ -7,15 +7,29 @@ import 'package:re_highlight/languages/javascript.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:uuid/uuid.dart';
 
-class ScriptEdit extends StatefulWidget {
+class ScriptEdit extends StatelessWidget {
   const new({super.key, required this.item, required this.id});
   final ProfileScriptModel? item;
   final String? id;
+
   @override
-  State<ScriptEdit> createState() => _ScriptEditState();
+  Widget build(BuildContext context) {
+    return PageScopeHost(
+      debugLabel: 'ScriptEdit',
+      builder: (context, scope) => _ScriptEditView(item: item, id: id),
+    );
+  }
 }
 
-class _ScriptEditState extends State<ScriptEdit> {
+class _ScriptEditView extends StatefulWidget {
+  const new({required this.item, required this.id});
+  final ProfileScriptModel? item;
+  final String? id;
+  @override
+  State<_ScriptEditView> createState() => _ScriptEditState();
+}
+
+class _ScriptEditState extends State<_ScriptEditView> {
   ScriptEditController get controller =>
       ScriptEditController.provider.watch(context, (widget.item, widget.id));
 
