@@ -1,5 +1,5 @@
 name: clashy
-description: 基于 Flutter 与 mihomo 内核的跨平台 Clash 客户端，支持 Windows、macOS、Linux、Android 与 iOS。
+description: 基于 Flutter 与 mihomo 内核的跨平台 Clash 客户端，支持 Windows、macOS、Linux 与 Android。
 publish_to: "none"
 version: 1.0.0+1
 

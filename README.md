@@ -1,6 +1,6 @@
 # Clashy
 
-基于 Flutter 与 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的跨平台 Clash 客户端，支持 Windows、macOS、Linux、Android 与 iOS。
+基于 Flutter 与 [mihomo](https://github.com/MetaCubeX/mihomo) 内核的跨平台 Clash 客户端，支持 Windows、macOS、Linux 与 Android。
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.49+-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white)](https://go.dev)
@@ -25,7 +25,6 @@
 | macOS | `clashyService` LaunchDaemon（root） | 守护进程自建 TUN | Unix socket IPC |
 | Linux | systemd system unit（root） | 守护进程自建 TUN | Unix socket IPC |
 | Android | `libclash.so` 加载于 `:vpn` 进程 | App 建 TUN（`VpnService`），内核接管 fd | JNI 桥接，支持分应用代理 |
-| iOS | Go core 随 `PacketTunnel` 扩展静态链接 | 扩展建 TUN | 配置通过 App Group 共享 |
 
 移动端由 App 建立 TUN 并把 fd 交给内核，桌面端由特权守护进程自行创建/配置 TUN。各平台的具体差异见 [`packages/clash_core/core/PLATFORMS.md`](packages/clash_core/core/PLATFORMS.md)。
 
@@ -75,19 +74,17 @@ flutter build windows --release
 flutter build macos --release
 flutter build linux --release
 flutter build apk --release
-flutter build ipa --release
 ```
 
 ## Release 构建
 
-Release 构建会剥离随包 Go 内核的调试信息（iOS Debug 配置保留 Go 调试符号）。调试其他原生内核时设置 `CLASH_CORE_KEEP_DEBUG_SYMBOLS=1`。Android Release 同时启用 R8 与资源压缩，并压缩打包 native 库以减小安装包体积；插件的 consumer rules 会保留 JNI 入口类。
+Release 构建会剥离随包 Go 内核的调试信息；调试原生内核时设置 `CLASH_CORE_KEEP_DEBUG_SYMBOLS=1`。Android Release 同时启用 R8 与资源压缩，并压缩打包 native 库以减小安装包体积；插件的 consumer rules 会保留 JNI 入口类。
 
 为了减小 Flutter 应用二进制体积，可以把 Dart 符号拆分到安装包之外，并按版本归档生成的符号文件：
 
 ```sh
 flutter build appbundle --release --obfuscate --split-debug-info=build/symbols/android
 flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/android
-flutter build ipa --release --obfuscate --split-debug-info=build/symbols/ios
 flutter build macos --release --obfuscate --split-debug-info=build/symbols/macos
 flutter build linux --release --obfuscate --split-debug-info=build/symbols/linux
 flutter build windows --release --obfuscate --split-debug-info=build/symbols/windows
@@ -98,8 +95,8 @@ flutter build windows --release --obfuscate --split-debug-info=build/symbols/win
 ## 文档
 
 - [`AGENTS.md`](AGENTS.md)：项目约定、架构与开发注意事项
-- [`packages/clash_core/core/PLATFORMS.md`](packages/clash_core/core/PLATFORMS.md)：五平台内核形态与跨平台改动须知
-- [`packages/clash_service/README.md`](packages/clash_service/README.md)：桌面服务与 iOS Packet Tunnel 生命周期
+- [`packages/clash_core/core/PLATFORMS.md`](packages/clash_core/core/PLATFORMS.md)：内核运行形态与跨平台改动须知
+- [`packages/clash_service/README.md`](packages/clash_service/README.md)：桌面服务生命周期与平台服务 API
 - [`tools/README.md`](tools/README.md)：清理构建缓存的脚本用法
 
 ## License
