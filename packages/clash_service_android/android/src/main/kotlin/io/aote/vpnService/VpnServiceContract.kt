@@ -9,13 +9,13 @@ object VpnServiceContract {
     const val ACTION_START = "io.aote.vpnService.action.START"
     const val ACTION_START_CORE = "io.aote.vpnService.action.START_CORE"
 
-    /** 只开代理：拉起入站端口，不建立 VpnService 的 TUN。 */
+    /** Proxy only: opens inbound ports without establishing a VpnService TUN. */
     const val ACTION_START_PROXY = "io.aote.vpnService.action.START_PROXY"
     const val ACTION_RELOAD_CONFIG = "io.aote.vpnService.action.RELOAD_CONFIG"
     const val ACTION_STOP = "io.aote.vpnService.action.STOP"
     const val ACTION_STOP_VPN = "io.aote.vpnService.action.STOP_VPN"
 
-    /** 只更新自动刷新用的 Profile，不重启内核。 */
+    /** Only updates the Profile used for auto-refresh; does not restart the core. */
     const val ACTION_UPDATE_PROFILE = "io.aote.vpnService.action.UPDATE_PROFILE"
 
     const val EXTRA_CONFIG_DIR = "configDir"
@@ -26,6 +26,6 @@ object VpnServiceContract {
     const val EXTRA_ALLOWED_APPLICATIONS = "allowedApplications"
     const val EXTRA_DISALLOWED_APPLICATIONS = "disallowedApplications"
 
-    /** onTaskRemoved 自恢复重启：核心已在运行时跳过重建 TUN。 */
+    /** onTaskRemoved self-recovery restart: skip rebuilding TUN if the core is already running. */
     const val EXTRA_RESUME_ONLY = "resumeOnly"
 }

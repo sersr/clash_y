@@ -32,10 +32,10 @@ final class ClashEvent extends ProviderBase {
   final _tunStack = SettingsHive.tunStack.val;
   final _mode = SettingsHive.mode.val;
 
-  /// 自持的监听 ref：任一设置变化都合并成一次 [scheduleApply]。
+  /// Self-held listener ref: any settings change is coalesced into one [scheduleApply].
   late final _settingsRef = Ref(onChanged: scheduleApply);
 
-  /// 5 个设置项都 [Ref] 到同一个 ref 上，写法和顺序与旧版合并监听一致。
+  /// All 5 settings [Ref] to the same ref, matching the old combined listener style and order.
   void _holdSettings(Ref ref) {
     _mixedPort.watchRef(ref);
     _allowLan.watchRef(ref);
@@ -48,7 +48,7 @@ final class ClashEvent extends ProviderBase {
   void updateMode(SettingMode mode) {
     if (SettingsHive.mode.value == mode) return;
     SettingsHive.mode.value = mode;
-    // 模式是点一下就期待生效的，不放进合并窗口。
+    // Mode should take effect as soon as it is tapped, so it is excluded from the coalescing window.
     unawaited(applyConfig(immediate: true));
   }
 
@@ -119,10 +119,10 @@ final class ClashEvent extends ProviderBase {
     return BaseConfig.currentProfileData.watchRef(ref).toClashProfile(path);
   }).val;
 
-  /// 设置变了：先合并 [applyDelay] 内的连续改动，再跑一次 [applyConfig]。
+  /// Settings changed: coalesce rapid edits within [applyDelay], then run [applyConfig] once.
   ///
-  /// 每次调用都会重置计时，所以最后那一下改动一定落到内核上（旧版用
-  /// `if (timer.isActive) return` 丢掉过后续改动）。
+  /// Each call resets the timer, so the last edit always reaches the core (the old version
+  /// used `if (timer.isActive) return` and dropped subsequent edits).
   void scheduleApply() {
     _applyTimer?.cancel();
     _applyTimer = Timer(
@@ -137,16 +137,16 @@ final class ClashEvent extends ProviderBase {
   Future<void>? _applying;
   bool _applyAgain = false;
 
-  /// 把 App 的设置落到 config.yaml，并让运行中的内核按它重建。
+  /// Applies the app settings to config.yaml and makes the running core rebuild from it.
   ///
-  /// 平台差异全部收在这里，调用方只说「配置变了」：
-  /// - 桌面：把模式交给服务端后就地重载；
-  /// - Android：先写 config.yaml（它是移动端重启后的唯一依据），TUN 在跑时只能
-  ///   热重载（重建会连带撤掉 TUN），否则走 VPN 服务重建；
-  /// - iOS：让内核直接读 config.yaml。
+  /// All platform differences are contained here; callers just say 'config changed':
+  /// - Desktop: hand the mode to the service, then reload in place;
+  /// - Android: write config.yaml first (the sole source of truth after a mobile restart); while TUN is up it can only
+  ///   hot-reload (a rebuild tears down TUN too), otherwise rebuild through the VPN service;
+  /// - iOS: let the core read config.yaml directly.
   ///
-  /// 同一时刻只跑一轮：执行期间再来的请求会在本轮结束后按最新设置补跑，不会并发
-  /// 写文件，也不会丢改动。
+  /// Only one round runs at a time: requests arriving during a run trigger one follow-up run with the latest settings, so files are never
+  /// written concurrently and no change is lost.
   Future<void> applyConfig({bool immediate = false}) {
     if (!immediate) {
       scheduleApply();
@@ -155,7 +155,7 @@ final class ClashEvent extends ProviderBase {
 
     _applyTimer?.cancel();
     if (_applying case var running?) {
-      // 这一轮用的还是旧设置，等它结束再按最新值跑一次。
+      // This round still uses the old settings; run once more with the latest values after it finishes.
       _applyAgain = true;
       return running;
     }
@@ -185,8 +185,8 @@ final class ClashEvent extends ProviderBase {
     (Ref ref) => clashApi.getProxies(),
   );
 
-  /// 把设置写进 config.yaml。移动端的服务端只认这个文件：重启内核、冷启动都
-  /// 按它来，不写的话改了设置也只在这一轮内存里生效。
+  /// Writes the settings into config.yaml. The mobile service reads only this file: kernel restarts and cold starts use
+  /// it, and without writing it, changed settings only live in this round's memory.
   Future<void> _writeSettings() async {
     if (!io.Platform.isAndroid && !io.Platform.isIOS) return;
     await syncConfigDotYaml(BaseConfig.currentProfileData.value);
@@ -194,8 +194,8 @@ final class ClashEvent extends ProviderBase {
 
   Future<void> _reloadEngine(ClashProfile profile) async {
     if (io.Platform.isMacOS || io.Platform.isLinux || io.Platform.isWindows) {
-      // 先把 App 当前的模式交给服务端：它记着这份值，重载完会按它纠正
-      // config.yaml 里的旧 mode，否则 App 里改的模式会被服务端的旧值盖回去。
+      // Hand the app's current mode to the service first: it remembers the value and corrects the old mode in
+      // config.yaml after reloading; otherwise the service's stale value would override the mode changed in the app.
       await ClashService.setMode(SettingsHive.mode.value.name);
       final response = await ClashService.reloadClashConfig();
       if (!response.success) {
@@ -206,12 +206,12 @@ final class ClashEvent extends ProviderBase {
       return;
     }
 
-    // 移动端的内核也在 cs.sock 后面，模式先就地切过去，用户不必等重载完成。
+    // The mobile core is also behind cs.sock; switch the mode in place first so users do not wait for the reload.
     await ClashService.setMode(SettingsHive.mode.value.name);
 
     if (io.Platform.isAndroid) {
-      // TUN 在跑时只能热重载：重走一遍 VpnService 会撤掉 TUN，用户会看到 VPN
-      // 断开。端口或规则的变化照样由 mihomo 自己加载。
+      // While TUN is up only a hot reload is possible: going through VpnService again tears down TUN and users see the VPN
+      // disconnect. Port and rule changes are still loaded by mihomo itself.
       if (await ClashService.isVpnActive()) {
         await clashApi.updateConfigPath(configYaml.path);
         return;
@@ -333,7 +333,7 @@ final class ClashEvent extends ProviderBase {
 String? _getFilenameFromContentDisposition(String? header) {
   if (header == null || header.isEmpty) return null;
 
-  // 1) 优先解析 RFC 5987 的 filename*=charset'lang'encoded
+  // 1) Prefer parsing RFC 5987 filename*=charset'lang'encoded
   final starMatch = RegExp(
     r"filename\*\s*=\s*([^']*)'[^']*'([^;]+)",
     caseSensitive: false,
@@ -344,7 +344,7 @@ String? _getFilenameFromContentDisposition(String? header) {
     final encoded = starMatch.group(2)!.trim();
     try {
       if (charset == 'ISO-8859-1') {
-        // 逐字节 %XX 解码后按 latin1 还原
+        // Decode %XX bytes one by one, then restore via latin1
         final bytes = <int>[];
         for (var i = 0; i < encoded.length; i++) {
           if (encoded[i] == '%' && i + 2 < encoded.length) {
@@ -358,11 +358,11 @@ String? _getFilenameFromContentDisposition(String? header) {
       }
       return Uri.decodeComponent(encoded); // UTF-8
     } catch (_) {
-      // 解码失败就继续尝试普通 filename
+      // On decode failure keep trying the plain filename
     }
   }
 
-  // 2) 普通 filename=，支持带引号（含转义 \"）和不带引号
+  // 2) Plain filename=, supporting quoted (with escaped \") and unquoted forms
   final match = RegExp(
     r'''filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))''',
     caseSensitive: false,
@@ -371,7 +371,7 @@ String? _getFilenameFromContentDisposition(String? header) {
   if (match != null) {
     final quoted = match.group(1);
     if (quoted != null) {
-      // 还原 \" \\ 等转义
+      // Restore escapes like \" and \\
       return quoted.replaceAllMapped(RegExp(r'\\(.)'), (m) => m.group(1)!);
     }
     final unquoted = match.group(2)?.trim();

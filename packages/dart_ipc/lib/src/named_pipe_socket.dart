@@ -262,7 +262,7 @@ class Win32NamedPipeSocket implements Socket {
 
   @override
   Uint8List getRawOption(RawSocketOption option) {
-    // 命名管道不支持 socket 选项
+    // Named pipes do not support socket options
     throw UnsupportedError('Named pipes do not support socket options');
   }
 
@@ -325,7 +325,7 @@ class Win32NamedPipeSocket implements Socket {
   }
 
   @override
-  int get port => _handle.value; // 命名管道没有端口概念
+  int get port => _handle.value; // named pipes have no concept of ports
 
   @override
   Future<Uint8List> reduce(
@@ -338,17 +338,17 @@ class Win32NamedPipeSocket implements Socket {
   InternetAddress get remoteAddress => address;
 
   @override
-  int get remotePort => 0; // 命名管道没有端口概念
+  int get remotePort => 0; // named pipes have no concept of ports
 
   @override
   bool setOption(SocketOption option, bool enabled) {
-    // 命名管道不支持 socket 选项
+    // Named pipes do not support socket options
     return false;
   }
 
   @override
   void setRawOption(RawSocketOption option) {
-    // 命名管道不支持 socket 选项
+    // Named pipes do not support socket options
   }
 
   @override

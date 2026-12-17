@@ -203,7 +203,7 @@ class DataStatusScope<T, R> with ChangeNotifier, DataStatusMixin<T, R> {
   @override
   DataStatus<T, R> get scope => _data.value;
 
-  /// 状态节点本身，供显式模型的 `watch(context)` / `hold(ref)` 读取。
+  /// The state node itself, read by the explicit model's `watch(context)` / `hold(ref)`.
   AV<DataStatus<T, R>> get raw => _data;
   DataStatus<T, R> watch(BuildContext context) => _data.watch(context);
 

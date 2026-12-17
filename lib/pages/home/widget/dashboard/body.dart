@@ -28,7 +28,7 @@ class _DashboardBodyState extends State<DashboardBody> {
       color: Colors.white,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context)
-            .copyWith(scrollbars: false), // 禁止自动 Scrollbar
+            .copyWith(scrollbars: false), // Disable automatic Scrollbar
         child: TabBar(
           isScrollable: true,
           tabAlignment: .start,
@@ -46,7 +46,7 @@ class _DashboardBodyState extends State<DashboardBody> {
           ? const SizedBox()
           : ScrollConfiguration(
               behavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false), // 禁止自动 Scrollbar
+                  .copyWith(scrollbars: false), // Disable automatic Scrollbar
 
               child: TabBarView(
                 // physics: const NeverScrollableScrollPhysics(),
@@ -92,13 +92,13 @@ class _DashboardBodyState extends State<DashboardBody> {
     //         ];
     //       },
     //       body: ScrollConfiguration(
-    //         // NestedScrollView 会给 body 内所有内层 Scrollable 提供同一个
-    //         // inner ScrollController，横向滑动 TabBarView 时前后两页会同时存在，
-    //         // 于是同一个 controller 上同时挂着两个 ScrollPosition。
-    //         // 桌面端 MaterialScrollBehavior 会自动给垂直 Scrollable 包一层
-    //         // Scrollbar，而这个 Scrollbar 只允许一个 position，
-    //         // 快速切换 tab 时就会抛 "attached to more than one ScrollPosition"。
-    //         // 这里关闭内层自动滚动条，嵌套滚动的行为不受影响。
+    //         // NestedScrollView gives every inner Scrollable in the body the same
+    //         // inner ScrollController; when swiping TabBarView horizontally both pages exist at once,
+    //         // so two ScrollPositions attach to the same controller.
+    //         // On desktop, MaterialScrollBehavior automatically wraps vertical Scrollables in a
+    //         // Scrollbar, which allows only one position, so
+    //         // fast tab switches throw "attached to more than one ScrollPosition".
+    //         // Disable the inner automatic scrollbars here; nested scrolling behavior is unaffected.
     //         behavior: ScrollConfiguration.of(context)
     //             .copyWith(scrollbars: false),
     //         child: body,
@@ -141,7 +141,7 @@ class _DashboardBodyState extends State<DashboardBody> {
 
     body = ScrollConfiguration(
       behavior: ScrollConfiguration.of(context)
-          .copyWith(scrollbars: false), // 禁止自动 Scrollbar
+          .copyWith(scrollbars: false), // Disable automatic Scrollbar
       child: body,
     );
 

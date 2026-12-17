@@ -152,7 +152,7 @@ class _ClashConnectionsState extends State<ClashConnections> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '${metadata?.network ?? '未知网络'} · $chain · ↓${_formatBytes(item.download)}  ↑${_formatBytes(item.upload)}',
+                                  '${metadata?.network ?? 'Unknown network'} · $chain · ↓${_formatBytes(item.download)}  ↑${_formatBytes(item.upload)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

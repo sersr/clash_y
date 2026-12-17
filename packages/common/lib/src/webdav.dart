@@ -152,7 +152,7 @@ class WebDavBackupService {
           );
         }
 
-        // 内容一样就什么都不做。字节哈希带时间戳，跨设备永远不相等。
+        // Do nothing if the content is the same. Byte hashes include timestamps, so they never match across devices.
         if (localSnapshot.sha256 == decodedRemote.sha256 ||
             localSnapshot.contentSha256 == decodedRemote.contentSha256) {
           return const WebDavSyncResult(
@@ -238,8 +238,8 @@ class WebDavBackupService {
     return '/${segments.join('/')}';
   }
 
-  /// macOS 现在是无证书的 ad-hoc 签名，拿不到 keychain-access-groups，
-  /// 数据保护钥匙串的读写一律返回 -34018，密码只能跟设置一起放在本地 webdav 箱。
+  /// macOS builds are currently ad-hoc signed without entitlements, so keychain-access-groups is unavailable and
+  /// data-protection keychain access always returns -34018; the password lives with settings in the local webdav box.
   bool get _localPasswordStore => Platform.isMacOS;
 
   Future<String?> _readPassword() async {
@@ -281,7 +281,7 @@ class WebDavBackupService {
     return '$base/$_remoteArchiveName';
   }
 
-  /// 进备份的 Profile 字段。
+  /// Profile fields included in the backup.
   static const _profileBackupKeys = [
     'id',
     'name',
@@ -290,7 +290,7 @@ class WebDavBackupService {
     'scriptId',
   ];
 
-  /// 备份里只留订阅本身，配额、更新时间这些每台机器都会自己写。
+  /// Keep only the subscription itself in backups; quotas and update times are written by each machine itself.
   static String _slimProfiles(String data) {
     final decoded = jsonDecode(data);
     if (decoded is! Map) return data;
@@ -307,7 +307,7 @@ class WebDavBackupService {
     });
   }
 
-  /// 备份里的字段照用，没备份的字段保留本地值。
+  /// Use fields from the backup as-is; keep local values for fields not backed up.
   static String _mergeProfiles(String? localData, String backupData) {
     final backup = jsonDecode(backupData);
     if (backup is! Map) return backupData;
@@ -373,7 +373,7 @@ class WebDavBackupService {
       ..lastModTime = latestModified.millisecondsSinceEpoch ~/ 1000;
     archive.addFile(hiveSnapshot);
 
-    // 不含时间戳的内容摘要，用来判断两台设备的内容是否相同。
+    // Timestamp-free content digest used to tell whether two devices have identical content.
     final contentDigest = sha256.convert(utf8.encode(hiveJson)).toString();
     archive.addFile(
       ArchiveFile.string(
@@ -411,7 +411,7 @@ class WebDavBackupService {
         verify: true,
         throwOnError: true,
       );
-      // 备份包里只有 hive 下这两个文件，旧版本备份里的其它条目直接忽略。
+      // The backup archive only has these two files under hive; ignore other entries from older backups.
       final names = <String>{};
       for (final entry in archive.files) {
         if (entry.name != _manifestName && entry.name != _hiveSnapshotName) {
@@ -503,8 +503,8 @@ class WebDavBackupService {
       item.refresh();
     }
 
-    // 把修改时间对齐成备份里的时间，否则恢复完本机就永远算"更新"，
-    // 每台设备都会把自己的备份再传一遍。
+    // Align the modification time with the backup time, otherwise this machine always counts as newer after restore
+    // and every device uploads its backup again.
     if (modifiedAt != null) await _touchModifiedAt(modifiedAt);
   }
 
@@ -530,7 +530,7 @@ class _LocalSnapshot {
   final DateTime modifiedAt;
   final String sha256;
 
-  /// 不含时间戳的内容摘要。
+  /// Timestamp-free content digest.
   final String contentSha256;
   final bool hasLocalData;
 }
@@ -549,6 +549,6 @@ class _DecodedSnapshot {
   final DateTime modifiedAt;
   final String sha256;
 
-  /// 旧备份没有这个字段，为 null。
+  /// Older backups lack this field, so it is null.
   final String? contentSha256;
 }

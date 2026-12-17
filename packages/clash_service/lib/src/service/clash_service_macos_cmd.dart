@@ -6,12 +6,12 @@ import 'package:path/path.dart' as p;
 
 import 'config.dart';
 
-/// macOS 服务安装/控制。
+/// macOS service installation/control.
 ///
-/// 守护进程跑在 system 域（`/Library/LaunchDaemons`、root），自己创建并配置
-/// utun，不再有独立的 TUN helper；菜单栏托盘是用户 GUI 会话里的
-/// `/Library/LaunchAgents` Agent，由 launchd 在每个登录用户里启动——daemon
-/// 在 system 域没有 WindowServer 连接，画不出菜单栏。
+/// The daemon runs in the system domain (`/Library/LaunchDaemons`, root) and creates and configures
+/// utun itself with no separate TUN helper; the menu bar tray is a
+/// `/Library/LaunchAgents` agent in the user GUI session, launched by launchd for each logged-in user — a system-domain
+/// daemon has no WindowServer connection and cannot draw the menu bar.
 abstract final class MacOSServiceProcess {
   static const _serviceLabel = 'com.aote.clashy.service';
   static const _trayLabel = 'com.aote.clashy.tray';
@@ -19,32 +19,32 @@ abstract final class MacOSServiceProcess {
   static const _daemonPlistPath =
       '/Library/LaunchDaemons/com.aote.clashy.service.plist';
 
-  /// 托盘 Agent 放在当前用户的 `~/Library/LaunchAgents`：它只在登录会话里跑，
-  /// 也不该为了 app 换位置去要管理员授权。
+  /// The tray agent lives in the current user's `~/Library/LaunchAgents`: it only runs in the login session,
+  /// and moving the app should not require administrator authorization.
   static String get _trayPlistPath => p.join(
     Platform.environment['HOME'] ?? '',
     'Library/LaunchAgents',
     '$_trayLabel.plist',
   );
 
-  /// 早期版本把托盘 Agent 装在 root 拥有的 `/Library/LaunchAgents`；同一 label
-  /// 两处并存会被加载两次，升级时清掉。
+  /// Early versions installed the tray agent in root-owned `/Library/LaunchAgents`; the same label
+  /// in both places would be loaded twice, so it is removed on upgrade.
   static const _legacyTrayPlistPath =
       '/Library/LaunchAgents/com.aote.clashy.tray.plist';
 
-  /// 服务二进制由 root 拥有的副本；不直接执行 app bundle 里的文件，避免用户
-  /// 替换 bundle 内容后拿到 root 权限。
+  /// The service binary is a root-owned copy; do not execute files inside the app bundle directly, lest a user
+  /// replacing bundle contents gain root privileges.
   ///
-  /// 不放进 `/Library/PrivilegedHelperTools`：那里的可执行文件会由
-  /// AppleSystemPolicy 评估，开发构建的 ad-hoc 签名会被直接拒绝执行
-  /// （`ASP: Security policy would not allow process`），launchd 每 10 秒拉起一次
-  /// 又立刻失败，应用看到的永远是「没在运行」，于是每次启动都重新提权安装、
-  /// 每次都弹密码。放在 `Clashy` 自己的 root 目录里同样只有 root 能写。
+  /// Do not place it in `/Library/PrivilegedHelperTools`: executables there are evaluated by
+  /// AppleSystemPolicy, and ad-hoc-signed development builds are rejected outright
+  /// (`ASP: Security policy would not allow process`), causing launchd to relaunch every 10 seconds
+  /// only to fail immediately; the app always sees 'not running' and reinstalls with elevation on every launch,
+  /// prompting for a password every time. Clashy's own root-owned directory is likewise writable only by root.
   static const _installedServicePath =
       '/Library/Application Support/Clashy/bin/clashyService';
 
-  /// 早期版本把服务副本装在这里；安装时顺手清掉，否则升级后仍会被 launchd
-  /// 当作另一个可执行文件反复拉起。
+  /// Early versions installed the service copy here; clean it up during installation, otherwise launchd would keep
+  /// launching it as a separate executable after upgrading.
   static const _legacyInstalledServicePath =
       '/Library/PrivilegedHelperTools/com.aote.clashy.service';
 
@@ -56,7 +56,7 @@ abstract final class MacOSServiceProcess {
     final executable = Platform.resolvedExecutable;
     final marker = executable.indexOf('/Contents/MacOS/');
     if (marker < 0) {
-      throw StateError('无法解析 App bundle 路径: $executable');
+      throw StateError('Unable to resolve App bundle path: $executable');
     }
     return executable.substring(0, marker);
   }
@@ -78,15 +78,15 @@ abstract final class MacOSServiceProcess {
         File(_installedServicePath).existsSync();
   }
 
-  /// 托盘进程是否在跑（按 launchd job 状态判断）。
+  /// Whether the tray process is running (judged by launchd job state).
   static Future<bool> _isTrayRunning(int uid) async {
     final status = await _launchctlPrint('gui/$uid/$_trayLabel');
     return status != null && RegExp(r'\bstate = running\b').hasMatch(status);
   }
 
-  /// 确保托盘在跑：job 没加载就先 bootstrap，加载了但没跑就 kickstart。
+  /// Ensures the tray is running: bootstrap if the job is not loaded, kickstart if loaded but not running.
   ///
-  /// App 每次打开都要有托盘——即使上次是用户手动退出的。
+  /// Every time the app opens the tray must be running — even if the user quit it manually last time.
   static Future<void> _ensureTrayRunning(int uid, String plist) async {
     final domainPath = 'gui/$uid/$_trayLabel';
     if (await _launchctlPrint(domainPath) == null) {
@@ -157,10 +157,10 @@ abstract final class MacOSServiceProcess {
         await _readFileIfExists(_daemonPlistPath) != expectedDaemon;
     final daemonLoaded = await _launchctlPrint('system/$_serviceLabel') != null;
 
-    // 二进制内容不再参与判断：重装一次就要 bootout + bootstrap，正在跑的
-    // 代理会被掐断（守护进程的代理状态不落盘）。开发期改了服务却没升版本号，
-    // 会让每次打开 App 都重启一次守护进程、断一次代理。升级走版本号：
-    // updateDesktopServiceIfOutdated 发现服务版本更旧时会带 forceRestart 重装。
+    // Binary content no longer affects the decision: reinstalling requires bootout + bootstrap, which cuts off a running
+    // proxy (the daemon's proxy state is not persisted). During development, changing the service without bumping its version
+    // would restart the daemon and drop the proxy on every app launch. Upgrades rely on the version number:
+    // updateDesktopServiceIfOutdated reinstalls with forceRestart when it finds an older service version.
     final reinstallDaemon =
         forceRestart || plistChanged || bundledHash == null || !daemonLoaded;
     final reinstallTray =
@@ -168,9 +168,9 @@ abstract final class MacOSServiceProcess {
         legacyTrayPresent ||
         await _readFileIfExists(_trayPlistPath) != expectedTray;
 
-    // 托盘属于当前用户，写自己的 Agent 不需要 root；守护进程的副本和
-    // `/Library/LaunchDaemons` 才需要。所以 app 换了个位置（Debug / Release /
-    // 挪过目录的 .app）只会重写用户 plist，不该再弹管理员密码。
+    // The tray belongs to the current user, so writing its own agent needs no root; the daemon copy and
+    // `/Library/LaunchDaemons` do. So moving the app (Debug / Release /
+    // a relocated .app) only rewrites the user plist and should not prompt for an admin password.
     if (reinstallDaemon) {
       try {
         await _runElevated(
@@ -181,29 +181,29 @@ abstract final class MacOSServiceProcess {
           ),
         );
       } on ProcessException {
-        // 另一个实例可能已经把它注册上了：只要 job 在，就不算安装失败。
+        // Another instance may have registered it already: as long as the job exists, installation did not fail.
         if (await _launchctlPrint('system/$_serviceLabel') == null) rethrow;
       }
     } else {
-      // 开机时 launchd 可能还在拉起服务，先给一小段时间，等不到再判断。
+      // At boot launchd may still be starting the service; give it a short grace period before judging.
       await _waitForServiceSocket(const Duration(seconds: 3));
       if (!await isRunning() && !await _isServiceSocketReady()) {
-        // job 还加载着但进程没在跑（崩溃 / 被手动停过）。没有 KeepAlive 时
-        // launchd 不会自己拉回来，这里补一次 kickstart；system 域需要 root。
+        // The job is loaded but the process is not running (crashed / stopped manually). Without KeepAlive
+        // launchd will not restart it, so do a kickstart here; the system domain needs root.
         await _runElevated('''
 set -eu
 /bin/launchctl kickstart -k system/$_serviceLabel
 ''');
         await _waitUntilRunning();
       } else if (legacyTrayPresent) {
-        // 只清掉老版本留在 root 目录里的托盘 Agent，不重启正在跑的守护进程。
+        // Only remove the legacy tray agent left in the root directory; do not restart the running daemon.
         await _runElevated(_legacyTrayCleanupScript(uid));
       }
     }
     if (reinstallDaemon || reinstallTray) {
       await _installTrayAgent(uid: uid, plist: expectedTray);
     } else {
-      // 打开 App 就要有托盘：用户上次手动退出过，这里也要再拉起来。
+      // Opening the app requires the tray: even if the user quit it manually last time, start it again here.
       await _ensureTrayRunning(uid, expectedTray);
     }
 
@@ -214,7 +214,7 @@ set -eu
     }
   }
 
-  /// 老版本把托盘 Agent 装在这里；同一 label 两处并存会被加载两次。
+  /// Old versions installed the tray agent here; the same label in both places would be loaded twice.
   static String _legacyTrayCleanupScript(int uid) =>
       '''
 set -eu
@@ -222,8 +222,8 @@ set -eu
 /bin/rm -f ${_shellQuote(_legacyTrayPlistPath)}
 ''';
 
-  /// 托盘 Agent 装在当前用户的 `~/Library/LaunchAgents`：菜单栏进程本来就在
-  /// 用户会话里跑，没有理由占 root 拥有的 `/Library/LaunchAgents`。
+  /// The tray agent lives in the current user's `~/Library/LaunchAgents`: the menu bar process already runs in
+  /// the user session, so there is no reason to occupy root-owned `/Library/LaunchAgents`.
   static Future<void> _installTrayAgent({
     required int uid,
     required String plist,
@@ -239,16 +239,16 @@ set -eu
     await Process.run('/bin/launchctl', ['bootout', domainPath]);
     await _waitUntilUnloaded(domainPath);
     await _bootstrap('gui/$uid', _trayPlistPath);
-    // bootstrap 只负责加载 job，这里再 kickstart 一次，装上就能立刻看到托盘。
+    // bootstrap only loads the job; kickstart once more here so the tray appears right after installation.
     await Process.run('/bin/launchctl', ['kickstart', 'gui/$uid/$_trayLabel']);
   }
 
-  /// 守护进程安装脚本：装 root 拥有的服务副本、写 daemon plist。
+  /// Daemon install script: install the root-owned service copy and write the daemon plist.
   ///
-  /// 只有 plist 内容变了（或 job 根本没加载）才走 `bootout` + `bootstrap`：
-  /// `bootout` 是异步的，job 还没从 `system` 域消失就 bootstrap 同一个 label，
-  /// launchd 会回 `Bootstrap failed: 5: Input/output error`。所以要么等到它真的
-  /// 消失，要么干脆只换二进制并 `kickstart -k` 重启，绕开这段竞态。
+  /// Only when the plist content changed (or the job is not loaded at all) do we run `bootout` + `bootstrap`:
+  /// `bootout` is asynchronous; bootstrapping the same label before the job disappears from the `system` domain
+  /// makes launchd return `Bootstrap failed: 5: Input/output error`. So either wait until it is really gone,
+  /// or just replace the binary and restart with `kickstart -k` to avoid the race.
   static String _daemonInstallScript({
     required int uid,
     required String daemonPlist,
@@ -270,7 +270,7 @@ n=0
 until /bin/launchctl bootstrap system ${_shellQuote(_daemonPlistPath)}; do
   n=\$((n + 1))
   if [ "\$n" -ge 6 ]; then
-    # 另一个 app 实例可能刚好把它注册上了，已加载就算成功。
+    # Another app instance may have just registered it; already loaded counts as success.
     /bin/launchctl print system/$_serviceLabel >/dev/null 2>&1 && exit 0
     exit 1
   fi
@@ -298,18 +298,18 @@ printf '%s' ${_shellQuote(daemonPlist)} > ${_shellQuote(daemonPlistTemp)}
 $applyJob''';
   }
 
-  /// 守护进程以 root 运行，控制面只对安装它的那个桌面用户（以及 root）放行：
-  /// `--allowed-uid` 让服务在 accept 时用 peer credentials 校验客户端 uid。
+  /// The daemon runs as root and only admits the desktop user who installed it (plus root) to its control surface:
+  /// `--allowed-uid` makes the service verify the client uid via peer credentials on accept.
   static String _daemonPlist(String clashSocketPath, int uid) =>
       '''
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- 守护进程随 launchd 在开机时启动一次（RunAtLoad）。
-       不带 KeepAlive：手动停掉后 launchd 不会把它拉回来。
-       system 域 job 的 kickstart 需要 root，所以不能指望 App 在开机后
-       无密码地把服务拉起来。 -->
+  <!-- The daemon starts once at boot via launchd (RunAtLoad).
+       No KeepAlive: after a manual stop launchd will not restart it.
+       Kickstarting a system-domain job needs root, so the app cannot rely on starting the service
+       after boot without a password. -->
   <key>Label</key>
   <string>$_serviceLabel</string>
   <key>ProgramArguments</key>
@@ -350,8 +350,8 @@ $applyJob''';
   <string>${_xmlEscape(_bundlePath)}</string>
   <key>LimitLoadToSessionType</key>
   <string>Aqua</string>
-  <!-- 登录/重启时自动启动托盘；但不带 KeepAlive，用户手动退出后
-       launchd 不会再把它拉回来（同一会话内保持退出状态）。 -->
+  <!-- Starts the tray on login/reboot; no KeepAlive, so after the user quits manually
+       launchd will not restart it (stays exited for the rest of the session). -->
   <key>RunAtLoad</key>
   <true/>
 </dict>
@@ -385,8 +385,8 @@ set -eu
 ''');
   }
 
-  /// 卸载时先清用户自己的托盘 Agent：这一步不需要 root，root 脚本删不掉
-  /// 用户目录里的文件时也不会留下半卸载状态。
+  /// On uninstall, remove the user's own tray agent first: this needs no root, and the root script cannot delete
+  /// files in the user's home, avoiding a half-uninstalled state.
   static Future<void> _removeTrayAgent() async {
     final uid = await _currentUid();
     await Process.run('/bin/launchctl', ['bootout', 'gui/$uid/$_trayLabel']);
@@ -418,9 +418,9 @@ set -eu
     return result.stdout as String;
   }
 
-  /// `bootout` 是异步的：job 还没从目标域里消失就 `bootstrap` 同一个 label，
-  /// launchd 会直接回 `Bootstrap failed: 5: Input/output error`。所以先等它真的
-  /// 卸载，注册本身再留几次重试。
+  /// `bootout` is asynchronous: bootstrapping the same label before the job disappears from the target domain
+  /// makes launchd return `Bootstrap failed: 5: Input/output error`. So first wait until it is really
+  /// unloaded, and keep a few retries for registration itself.
   static Future<void> _bootstrap(String domain, String plistPath) async {
     const attempts = 6;
     for (var attempt = 1; attempt <= attempts; attempt++) {
@@ -450,7 +450,7 @@ set -eu
     }
   }
 
-  /// 通过 osascript 的 administrator 授权执行脚本，与其他平台的提权入口一致。
+  /// Runs the script with osascript administrator authorization, matching elevation entry points on other platforms.
   static Future<void> _runElevated(String script) async {
     final encoded = base64Encode(utf8.encode(script));
     final command = "printf '%s' '$encoded' | /usr/bin/base64 -D | /bin/sh";
@@ -507,8 +507,8 @@ set -eu
     throw StateError('macOS clashyService did not become ready.');
   }
 
-  /// 已装好时不报错地等一会儿：给 launchd 自己拉起的进程一点时间，等不到就
-  /// 把失败留给后续的连接错误，而不是把「服务没起来」放大成一次提权弹窗。
+  /// When installed, wait quietly for a while: give launchd time to start the process; if not,
+  /// let subsequent connection errors report failure instead of turning 'service not up' into an elevation prompt.
   static Future<void> _waitForServiceSocket(Duration timeout) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {

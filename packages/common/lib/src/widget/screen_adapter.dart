@@ -15,11 +15,11 @@ abstract class ScreenPixelRatio {
 
 typedef RatioScaleRange = ({double min, double max});
 
-/// Iphone Duo 展开
+/// iPhone Duo unfolded
 /// const duoE = 0.70;
-/// Iphone duo 折叠
+/// iPhone Duo folded
 /// const duoS = 0.68;
-/// 通用比例
+/// Generic ratio
 /// const custom = 0.45;
 class ScreenPixelRatioSize extends ScreenPixelRatio {
   const new({
@@ -28,7 +28,7 @@ class ScreenPixelRatioSize extends ScreenPixelRatio {
     this.range = (min: 0.92, max: 1.12),
   });
 
-  /// 设计尺寸，根据 [ui.Size.shortestSide] 调整 devicePixelRatio
+  /// Design size; adjusts devicePixelRatio based on [ui.Size.shortestSide]
   final ui.Size designSize;
   final RatioScaleRange range;
   final double desktopScaleFactor;
@@ -47,7 +47,7 @@ class ScreenPixelRatioSize extends ScreenPixelRatio {
           range.min,
           range.max,
         );
-        newPixelRatio = devicePixelRatio / ratio; // 逻辑短边 = 真实短边 × ratio
+        newPixelRatio = devicePixelRatio / ratio; // logical short side = physical short side x ratio
     }
 
     return newPixelRatio;

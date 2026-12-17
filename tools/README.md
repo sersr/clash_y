@@ -8,16 +8,16 @@
 dart run tools/bin/clean.dart [cache] [dry]
 ```
 
-删除构建残留：
+Removes build leftovers:
 
-- `packages/*/build`、`packages/*/.build`
-- Android 打包用的 native 拷贝：`build/app/intermediates/flutter/<variant>/native_assets`、
-  `build/app/generated/jniLibs`、`merged_native_libs`、`merged_jni_libs`、`stripped_native_libs`
-- `.dart_tool/hooks_runner/shared/*/build` 里除最新一次外的旧构建
+- `packages/*/build`, `packages/*/.build`
+- Native copies produced for Android packaging: `build/app/intermediates/flutter/<variant>/native_assets`,
+  `build/app/generated/jniLibs`, `merged_native_libs`, `merged_jni_libs`, `stripped_native_libs`
+- Old builds under `.dart_tool/hooks_runner/shared/*/build`, keeping only the most recent one
 
-参数：
+Arguments:
 
-- 无参数：清完上面的目录后再跑一次 `flutter clean`
-- `cache`：跳过 `flutter clean`，只清上面的目录。改完 Go core 后重编 APK 前用这个，
-  否则 Gradle 可能沿用旧的 `libclash.so`，App 里跑的还是上一版核心
-- `dry`：只打印将要删除的目录和体积，不实际删除
+- No arguments: remove the directories above, then run `flutter clean`
+- `cache`: skip `flutter clean` and only clean the directories above. Use this before rebuilding an APK after changing the Go core,
+  otherwise Gradle may reuse the old `libclash.so` and the app keeps running the previous core
+- `dry`: only print the directories and sizes that would be deleted, without deleting anything

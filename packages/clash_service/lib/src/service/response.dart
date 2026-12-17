@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-/// 控制 API 的响应信封：`{"code":0,"msg":"","data":...}`。
+/// Response envelope of the control API: `{"code":0,"msg":"","data":...}`.
 ///
-/// 服务端（Go）与客户端（`packages/clash_service`）共用这一形状。
+/// Shared shape between the server (Go) and the client (`packages/clash_service`).
 class ApiResp<D> {
   int code;
   String msg;

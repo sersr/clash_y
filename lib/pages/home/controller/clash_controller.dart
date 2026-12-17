@@ -44,20 +44,20 @@ class ClashController extends ProviderBase {
 
   ProxiesData? get data => clashEvent.proxyData.scope.data;
 
-  /// 代理数据的节点，`watch(context)` 后数据刷新时 widget 会重建。
+  /// Proxy data node; widgets that `watch(context)` rebuild when data refreshes.
   NotifierRefAsyncScope<ProxiesData?, dynamic> get dataRaw =>
       clashEvent.proxyData;
 
   bool get isActived => dataRaw.scope is DataSuccess;
 
-  /// 代理是否在跑：入站端口（mixed 等）在监听。与 TUN 开不开无关，App 自己
-  /// 指向 mixed-port 时同样算「运行中」。
+  /// Whether the proxy is running: inbound ports (mixed, etc.) are listening. Independent of TUN: the app
+  /// pointing at mixed-port itself also counts as running.
   final _isRunning = false.val;
   bool get isRunning => _isRunning.value;
 
   AV<bool> get isRunningRaw => _isRunning;
 
-  /// TUN 是否装着，单独一列：关掉 TUN 后 [isRunning] 仍为 true，这里为 false。
+  /// Whether TUN is installed, as a separate flag: after turning TUN off [isRunning] stays true while this is false.
   final _isVpnActive = false.val;
   bool get isVpnActive => _isVpnActive.value;
 
@@ -81,20 +81,20 @@ class ClashController extends ProviderBase {
     return proxyName;
   }
 
-  /// core 通过控制 socket 推送的状态流；断线重连由 [ClashService.watchStatus]
-  /// 负责，这里只把帧映射到 [isRunning] 与 [isVpnActive]。轮询
-  /// [ClashService.isProxyActive] 仍保留，作为流没接上时的兜底。
+  /// Status stream pushed by the core over the control socket; reconnection is handled by [ClashService.watchStatus],
+  /// and here we only map frames to [isRunning] and [isVpnActive]. Polling
+  /// [ClashService.isProxyActive] is kept as a fallback when the stream is not connected.
   StreamSubscription<ClashStatus>? _status;
 
   IPInfo? get ipInfo => clashEvent.ipInfo.value;
 
-  // val 在 Global 里是弱引用，监听器所在的对象必须自己持有它，否则它被释放后
-  // 重新取到的是另一个对象，之前的监听就失效了（见 StorageEnum 的注释）。
+  // val is a weak reference in Global; the listener's owner must hold it itself, otherwise after it is collected
+  // the lookup returns a different object and the previous listener stops working (see StorageEnum's comment).
   final tunEnabled = SettingsHive.tunEnabled.val;
   final mode = SettingsHive.mode.val;
   final currentProfile = BaseConfig.currentProfile.val;
 
-  /// 自持的监听 ref：设置项变化时回调本对象，而不是把整个 controller 重建。
+  /// Self-held listener ref: call back into this object when the setting changes instead of rebuilding the whole controller.
   late final _tunRef = Ref(onChanged: _onTunChanged);
   late final _modeRef = Ref(onChanged: _onModeChanged);
   late final _isRunningRef = Ref(onChanged: () => clashEvent.ipInfo.refresh());
@@ -198,7 +198,7 @@ class ClashController extends ProviderBase {
     try {
       await _initialization;
 
-      // 只开端口不装 TUN 时不需要独占 VPN，也就不必因为别的 VPN 而拒绝启动。
+      // Opening ports without TUN does not need an exclusive VPN, so another active VPN must not block startup.
       final tun = SettingsHive.tunEnabled.value;
       if (tun &&
           defaultTargetPlatform.isDesktop &&
@@ -295,11 +295,11 @@ class ClashController extends ProviderBase {
     return _loop();
   }
 
-  /// 把托盘（服务端）改的模式同步回 App 的设置。
+  /// Syncs the mode changed by the tray (service) back to the app settings.
   ///
-  /// 只在两边不一致时才动手：App 自己改模式时，重启后的内核报的就是新值，
-  /// 这里不会触发，所以不会来回打架。写入后照常走既有流程重写 config.yaml，
-  /// 下次 reload 才不会用旧模式把托盘的选择冲掉。
+  /// Only acts when the two sides differ: when the app itself changed the mode, the restarted core reports the new value,
+  /// so this does not trigger and there is no back-and-forth fight. After writing, the existing flow rewrites config.yaml as usual,
+  /// so the next reload will not override the tray's choice with an old mode.
   void _syncMode(String name) {
     if (SettingsHive.mode.value.name == name) return;
     for (final mode in SettingMode.values) {
@@ -310,27 +310,27 @@ class ClashController extends ProviderBase {
     }
   }
 
-  /// App 里改模式时立刻告诉服务端：它记住这个值并在内核上就地切换，不用等
-  /// 内核重启。之后任何一次重载也都会重新上报一次（见 ClashEvent 的重载），
-  /// 所以即使这次请求失败，下一次重载也会把值补上。
+  /// When the mode changes in the app, tell the service immediately: it remembers the value and switches the core in place without waiting
+  /// for a core restart. Every reload re-reports it as well (see ClashEvent reload),
+  /// so even if this request fails, the next reload fills in the value.
   void _onModeChanged() {
     if (defaultTargetPlatform == TargetPlatform.iOS) return;
     unawaited(ClashService.setMode(SettingsHive.mode.value.name));
   }
 
-  /// TUN 开关的切换方式按平台走：
+  /// Toggling TUN differs by platform:
   ///
-  /// - 桌面：只能重启，reload 是拿上一次提交的 tun 状态重放配置；
-  /// - Android：TUN 与「只开代理」是同一次启动的两种形态，重新走一遍开代理
-  ///   即可（服务端会撤掉或建立 TUN，入站端口始终保留）；
-  /// - iOS：core 只能跟隧道一起活，没有这个开关。
+  /// - Desktop: requires a restart; reload replays the config with the last submitted tun state;
+  /// - Android: TUN and 'proxy only' are two forms of the same start, so just run start-proxy again
+  ///   (the service removes or creates TUN; inbound ports stay up);
+  /// - iOS: the core only lives with the tunnel; no such toggle.
   void _onTunChanged() async {
     if (defaultTargetPlatform == TargetPlatform.iOS) return;
     if (defaultTargetPlatform.isDesktop) {
       restart();
       return;
     }
-    // 代理没开着时只记设置：下次开代理自然按新开关走，不必现在动服务。
+    // When the proxy is off, only record the setting: the next start naturally uses the new switch without touching the service now.
     if (!isRunning) return;
     await start();
   }

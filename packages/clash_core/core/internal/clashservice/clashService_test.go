@@ -28,7 +28,7 @@ func TestRouteAnswersTheApp(t *testing.T) {
 	if response := call(t, http.MethodGet, "/clash/status"); response.Code != http.StatusOK {
 		t.Fatalf("GET /clash/status -> %d", response.Code)
 	}
-	// start/stop 的状态查询：没起内核时是 false，但请求本身要通。
+	// start/stop status query: false when the core is not running, but the request itself must succeed.
 	if response := call(t, http.MethodGet, "/clash/core/status"); response.Code != http.StatusOK {
 		t.Fatalf("GET /clash/core/status -> %d", response.Code)
 	} else if !strings.Contains(response.Body.String(), "false") {
@@ -53,8 +53,8 @@ func TestRouteHandlesEmptyProfileDir(t *testing.T) {
 	}
 }
 
-// bodyEnablesTun 决定 `/clash/vpn/start` 是否连带装 TUN：不带字段的老调用方
-// 仍然得到 TUN，显式 false 才是「只开端口」。
+// bodyEnablesTun decides whether `/clash/vpn/start` also installs TUN: old callers without the field
+// still get TUN; an explicit false is 'ports only'.
 func TestBodyEnablesTun(t *testing.T) {
 	cases := []struct {
 		name string
@@ -74,12 +74,12 @@ func TestBodyEnablesTun(t *testing.T) {
 	}
 }
 
-// /clash/mode 是托盘和 App 的入口：GET 报内核当前模式，POST 就地切换。没有
-// 内核时 POST 也要记下来——App 可能在建连之前就改了模式，内核起来后按它纠正；
-// 直接丢弃等于让用户的选择凭空消失。
+// /clash/mode is the entry point for the tray and app: GET reports the core's current mode, POST switches in place. Without
+// a core, POST must still record it — the app may change the mode before connecting, and the core aligns to it on start;
+// dropping it would make the user's choice vanish.
 func TestModeRoute(t *testing.T) {
-	// 这个用例会让服务端记下模式并落盘：状态文件必须指到临时目录，不能用
-	// newCoreRuntime() 默认那条机器级路径。
+	// This case makes the server record and persist the mode: the state file must point to a temp dir, not
+	// newCoreRuntime()'s default machine-level path.
 	core.statePath = filepath.Join(t.TempDir(), "state.json")
 	t.Cleanup(func() {
 		core.statePath = ""
@@ -112,7 +112,7 @@ func TestModeRoute(t *testing.T) {
 		t.Fatalf("POST /clash/mode bogus = %s", recorder.Body.String())
 	}
 
-	// 记下来的模式要落盘：服务重启后内核按它纠正。
+	// The recorded mode must persist: after a service restart the core aligns to it.
 	saved, err := os.ReadFile(core.statePath)
 	if err != nil {
 		t.Fatalf("read saved state: %v", err)

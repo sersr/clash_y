@@ -1,31 +1,31 @@
-# 上游补丁记录（js_interpreter 0.0.5）
+# Upstream patch record (js_interpreter 0.0.5)
 
-`packages/js_interpreter` 是 [pub.dev `js_interpreter` 0.0.5](https://pub.dev/packages/js_interpreter/versions/0.0.5) 的完整副本，只改了 `lib/src/parser/parser.dart` 一处逻辑，其余文件与上游逐字节相同（含 `pubspec.yaml`）。
+`packages/js_interpreter` is a complete copy of [pub.dev `js_interpreter` 0.0.5](https://pub.dev/packages/js_interpreter/versions/0.0.5) with a single logic change in `lib/src/parser/parser.dart`; all other files are byte-for-byte identical to upstream (including `pubspec.yaml`).
 
-根 `pubspec.yaml` 用 `dependency_overrides` 指向这个副本，所以在应用里生效的是打过补丁的解析器。
+The root `pubspec.yaml` points to this copy via `dependency_overrides`, so the patched parser is what the app uses.
 
-## 修改内容
+## Changes
 
-上游解析器在扫描对象字面量里的 `super()` / `super.x` / `await` 时，遍历属性直接读 `prop.value`：
+When the upstream parser scans object literals for `super()` / `super.x` / `await`, it iterates properties and reads `prop.value` directly:
 
 ```dart
 if (node is ObjectExpression) {
   for (final prop in node.properties) {
-    if (_containsSuperCall(prop.value)) return true;  // SpreadElement 没有 value
+    if (_containsSuperCall(prop.value)) return true;  // SpreadElement has no value
   }
 }
 ```
 
-对象展开 `{...c}` 的属性是 `SpreadElement`（字段叫 `argument`），因此任何 `return {...x}` 都会抛
-`NoSuchMethodError: Class 'SpreadElement' has no instance getter 'value'`。
+The property for object spread `{...c}` is a `SpreadElement` (whose field is `argument`), so any `return {...x}` throws
+`NoSuchMethodError: Class 'SpreadElement' has no instance getter 'value'`.
 
-三处都改成先判类型，展开项走 `argument`：`_containsAwait`（约 514 行）、`_containsSuperCall`（约 620 行）、`_containsSuperProperty`（约 691 行）。
+All three places now check the type first and use `argument` for spread elements: `_containsAwait` (around line 514), `_containsSuperCall` (around line 620), `_containsSuperProperty` (around line 691).
 
 ```diff
      if (node is ObjectExpression) {
        for (final prop in node.properties) {
 -        if (_containsSuperCall(prop.value)) return true;
-+        // 展开项没有 value，只有 argument。
++        // Spread elements have no value, only argument.
 +        if (prop is ObjectProperty && _containsSuperCall(prop.value)) {
 +          return true;
 +        }
@@ -36,9 +36,9 @@ if (node is ObjectExpression) {
      }
 ```
 
-`lib/` 整体与上游的差异：1 个文件、19 行新增、4 行删除。
+Overall diff of `lib/` against upstream: 1 file, 19 insertions, 4 deletions.
 
-## 自行核对
+## Verify locally
 
 ```powershell
 git diff --no-index --stat `
@@ -46,6 +46,6 @@ git diff --no-index --stat `
   "packages\js_interpreter\lib"
 ```
 
-## 何时移除
+## When to remove
 
-上游修好这三处扫描后：升级依赖版本、删掉 `packages/js_interpreter`，并删掉根 `pubspec.yaml` 里对应的 `dependency_overrides` 条目。
+Once upstream fixes these three scans: upgrade the dependency version, delete `packages/js_interpreter`, and remove the corresponding `dependency_overrides` entry from the root `pubspec.yaml`.

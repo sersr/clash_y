@@ -7,7 +7,7 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
-  // 引擎由 view 持有；窗口由 Dart 的 WindowController 创建，这里只保留引擎宿主。
+  // The engine is owned by the view; windows are created by Dart's WindowController, so this only hosts the engine.
   FlView* view;
 };
 
@@ -21,15 +21,15 @@ static void my_application_activate(GApplication* application) {
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 
-  // Linux 上没有裸引擎入口，fl_view_new 就是引擎宿主：它拉起引擎并执行
-  // Dart 入口。这里不建 GtkWindow、不 show，窗口全部交给 Dart 的
-  // WindowController（_window_linux.dart）创建，避免多出一个空窗口。
+  // Linux has no standalone engine entry; fl_view_new is the engine host: it starts the engine and runs the
+  // Dart entry point. Do not create or show a GtkWindow here; all windows are created by Dart's
+  // WindowController (_window_linux.dart), avoiding an extra empty window.
   self->view = fl_view_new(project);
   g_object_ref_sink(self->view);
   fl_register_plugins(FL_PLUGIN_REGISTRY(self->view));
 
-  // 没有 GTK 窗口时 GtkApplication 会直接结束，先 hold 住，
-  // 等 Dart 侧调 exitApplication 再退出。
+  // Without a GTK window GtkApplication exits immediately, so hold it first and
+  // wait for the Dart side to call exitApplication before quitting.
   g_application_hold(application);
 }
 

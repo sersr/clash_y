@@ -63,8 +63,8 @@ import (
 // configFileName is the file mihomo reads from the -d home directory.
 const configFileName = profilerefresh.ConfigFileName
 
-// ruleGeneration 让「后台加载 rule-provider」的收尾能判断自己是否过期：期间
-// 又发生了一次启动、停止或配置热更新时，旧任务不能把规则表写回去。
+// ruleGeneration lets the deferred rule-provider initialization detect whether it is stale: if
+// a start, stop, or config hot reload happened in between, the old task must not write its rule table back.
 var ruleGeneration atomic.Int64
 
 var (
@@ -80,7 +80,7 @@ var (
 
 	// proxyAlive mirrors "an inbound listener is up right now": true both when
 	// TUN carries the traffic and when only mixed-port is listening. The app's
-	// 「代理在跑」follows this, the VPN switch follows tunAlive, so a core that
+	// 'Proxy running' follows this, the VPN switch follows tunAlive, so a core that
 	// only listens on a port reports proxy on / VPN off.
 	proxyAlive atomic.Bool
 
@@ -98,7 +98,7 @@ var (
 // main is required by -buildmode=c-shared and never runs.
 func main() {}
 
-// start 起内核但不开代理：内核与控制器可用，入站端口不监听。
+// start starts the core without the proxy: core and controller are usable, inbound ports do not listen.
 //
 //export start
 func start(configDir *C.char) *C.char {
@@ -130,8 +130,8 @@ func start(configDir *C.char) *C.char {
 
 	started = true
 
-	// 「起内核」不开代理：控制器 API 就绪即可，入站端口不监听、TUN 也不装。
-	// 开代理走 startTun()，关代理走 stopTun()。
+	// 'Start core' does not start the proxy: the controller API only needs to be ready; inbound ports do not listen and no TUN is installed.
+	// Starting the proxy goes through startTun(), stopping it through stopTun().
 	clashservice.CloseInboundListeners()
 	proxyAlive.Store(false)
 	return nil
@@ -209,7 +209,7 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	if fd > 0 {
 		tunAlive.Store(true)
 	}
-	// 任何一步失败都要把两条状态一起退回：入站端口和 TUN 是同一次启动建的。
+	// Any failed step must roll back both states together: inbound ports and TUN are created by the same start.
 	defer func() {
 		if ret != nil {
 			tunAlive.Store(false)
@@ -258,9 +258,9 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	// stacks can bind to the VpnService address and are not limited by hub's
 	// route/listener bookkeeping.
 	cfg.General.Tun.Enable = false
-	// rule-provider 的 rule-set 解析在 Android 上要 5 秒左右（20 个 provider），
-	// 启动时等它会把「打开代理」拖成好几秒。先按不含 rule-provider 的规则表
-	// 把内核拉起来，端口立刻可用，再在后台 Initial 完把规则补回去。
+	// rule-provider rule-set parsing takes about 5 seconds on Android (20 providers);
+	// waiting for it at startup drags 'start proxy' out to several seconds. Start the core first with a rule table
+	// without rule-providers so ports are immediately usable, then fill the rules back in after Initial completes in the background.
 	deferredRuleProviders := cfg.RuleProviders
 	cfg.RuleProviders = nil
 	hub.ApplyConfig(cfg)
@@ -274,7 +274,7 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	}
 
 	if fd <= 0 {
-		// 只开代理：ApplyConfig 已经把 mixed-port 等入站端口拉起来了，TUN 不装。
+		// Proxy only: ApplyConfig already opened mixed-port and other inbound ports; do not install TUN.
 		started = true
 		tunAlive.Store(false)
 		proxyAlive.Store(true)
@@ -302,8 +302,8 @@ func startTun(configDir *C.char, fd C.int) (ret *C.char) {
 	return nil
 }
 
-// initialRuleProvidersLater 在后台初始化被推迟的 rule-provider，完成后再把
-// 完整规则表写回 tunnel。gen 与 ruleGeneration 不符时说明配置已经换过，丢弃。
+// initialRuleProvidersLater initializes deferred rule-providers in the background and, when done,
+// writes the full rule table back to the tunnel. If gen does not match ruleGeneration the config has changed; discard.
 func initialRuleProvidersLater(
 	gen int64,
 	rules []constant.Rule,
@@ -433,8 +433,8 @@ func stop() *C.char {
 	}
 
 	listener.Cleanup()
-	// executor.Shutdown 只关 TUN，Android/iOS 的 app 进程是常驻的，
-	// 不显式关入站监听的话 stop 之后 mixed 端口仍然对外监听。
+	// executor.Shutdown only closes TUN; Android/iOS app processes are long-lived,
+	// and without explicitly closing inbound listeners the mixed port keeps listening after stop.
 	clashservice.CloseInboundListeners()
 	started = false
 	return nil
@@ -444,7 +444,7 @@ func stop() *C.char {
 // inbound listener (mixed/http/socks/... and dns.listen) is closed, while the
 // core and its controller API stay up so /proxies and friends keep answering.
 // A later start()/startTun() re-applies the config and the ports come back.
-// Android/iOS 用 stopTun() 表达「关闭代理」；stop() 才真正结束内核。
+// Android/iOS use stopTun() for 'stop proxy'; stop() actually shuts down the core.
 //
 //export stopTun
 func stopTun() *C.char {
@@ -453,11 +453,11 @@ func stopTun() *C.char {
 
 	ruleGeneration.Add(1)
 
-	// 必须显式关闭这个 listener：它由本文件用 sing_tun.New 直接创建，没有登记到
-	// mihomo 的 tunLister 上，resetTunListener() 的 ReCreateTun 认不出它（配置
-	// 相等时直接 return）。只调 ReCreateTun 的话 dup 出去的 tun fd 一直开着，
-	// 系统的 VPN 图标不消失，TUN 还在往里灌 DNS——Android 上表现为「关闭代理
-	// 后仍然有流量、状态栏还挂着 VPN」。
+	// This listener must be closed explicitly: it is created directly via sing_tun.New in this file and not registered with
+	// mihomo's tunLister, so resetTunListener()'s ReCreateTun does not recognize it (it returns early when configs
+	// are equal). Calling only ReCreateTun leaves the dup'd tun fd open,
+	// the system VPN icon never disappears, and TUN keeps feeding DNS — on Android this shows as 'traffic still flows after
+	// stopping the proxy and the status bar still shows VPN'.
 	if tunListener != nil {
 		if err := tunListener.Close(); err != nil {
 			mlog.Warnln("close tun: %v", err)
@@ -470,8 +470,8 @@ func stopTun() *C.char {
 	proxyAlive.Store(false)
 	stopTrafficReport()
 	tunnel.OnSuspend()
-	// executor.Shutdown 只关 TUN，进程常驻时不显式关入站监听的话，关掉代理
-	// 之后 mixed 端口仍然对外监听，别的 app 直接把该端口当代理就能用。
+	// executor.Shutdown only closes TUN; in a long-lived process, without explicitly closing inbound listeners
+	// the mixed port keeps listening after stopping the proxy, and other apps can just use it as a proxy.
 	clashservice.CloseInboundListeners()
 	return nil
 }
@@ -497,9 +497,9 @@ func applyConfigFile(configDir string) error {
 		return fmt.Errorf("parse config: %w", err)
 	}
 	cfg.General.Tun.Enable = false
-	// rule-provider 的 rule-set 解析在 Android 上要 5 秒左右（20 个 provider），
-	// 启动时等它会把「打开代理」拖成好几秒。先按不含 rule-provider 的规则表
-	// 把内核拉起来，端口立刻可用，再在后台 Initial 完把规则补回去。
+	// rule-provider rule-set parsing takes about 5 seconds on Android (20 providers);
+	// waiting for it at startup drags 'start proxy' out to several seconds. Start the core first with a rule table
+	// without rule-providers so ports are immediately usable, then fill the rules back in after Initial completes in the background.
 	deferredRuleProviders := cfg.RuleProviders
 	cfg.RuleProviders = nil
 	hub.ApplyConfig(cfg)
@@ -511,9 +511,9 @@ func applyConfigFile(configDir string) error {
 			deferredRuleProviders,
 		)
 	}
-	// 代理关着的时候（stopTun 之后）热更新配置：ApplyConfig 会把 mixed-port 等
-	// 入站端口重新拉起来，端口就对外开着而 /clash/status 报 false。补一次关闭，
-	// 保持「关着就是关着」。
+	// Hot-reloading config while the proxy is off (after stopTun): ApplyConfig reopens mixed-port and
+	// other inbound ports, leaving them externally reachable while /clash/status says false. Close them once more
+	// to keep 'off stays off'.
 	if !proxyAlive.Load() {
 		clashservice.CloseInboundListeners()
 	}

@@ -20,7 +20,7 @@ class ClashConnectionController extends ProviderBase {
   final AV<Connections?> _connections = .new(null);
   Connections? get connections => _connections.value;
 
-  /// 连接数据的节点，`watch(context)` 后每次推送都会重建 widget。
+  /// Node for connection data; widgets that `watch(context)` rebuild on every push.
   AV<Connections?> get connectionsRaw => _connections;
 
   StreamSubscription<Connections>? _sub;

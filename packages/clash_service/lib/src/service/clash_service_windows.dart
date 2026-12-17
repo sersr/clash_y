@@ -11,35 +11,35 @@ const windowService = 'clashy_service';
 
 const _description = 'Clash VPN';
 
-/// 安装服务（未提权时弹 UAC 密码框，与 Linux pkexec 对等）。
+/// Installs the service (prompts for UAC elevation when not elevated, matching Linux pkexec).
 ///
-/// 用 `sc create/config` 写入服务配置，行为对应其他平台的 install：
-/// - 以 LocalSystem 运行：Wintun 适配器、路由和 DNS 都由它自己配置，不需要
-///   额外的特权 helper
-/// - 开机自启（start= demand + DelayedAutostart，与原实现一致）
-/// - 故障自动重启 5 次、间隔 5s、60s 内计数（对应 systemd 的
-///   `Restart=on-failure` / `RestartSec=5` / `StartLimitBurst=5`）
+/// Writes service config via `sc create/config`, matching install on other platforms:
+/// - Runs as LocalSystem: it configures the Wintun adapter, routes, and DNS itself, with no
+///   extra privileged helper
+/// - Starts at boot (start= demand + DelayedAutostart, matching the original implementation)
+/// - Restarts on failure 5 times, 5s apart, counted within 60s (matching systemd's
+///   `Restart=on-failure` / `RestartSec=5` / `StartLimitBurst=5`)
 ///
-/// 幂等：返回服务当前是否存在；用户取消 UAC 返回 false。
+/// Idempotent: returns whether the service currently exists; returns false if the user cancels UAC.
 Future<bool> installService() async {
   final code = await _runElevated(_installScript());
   if (code == errorCancelled) return false;
   return _serviceExists();
 }
 
-/// 启动服务（未安装时先安装）。
+/// Starts the service (installs it first if not installed).
 ///
-/// 服务已安装时走快路径：不改写配置、不提权，直接 `sc start`。安装阶段已经
-/// 把当前用户的 SID 写进服务 DACL 的启动/停止权限（见 [_serviceSddl]），所以
-/// 用户手动停掉服务后再打开 App 不会弹 UAC，也不必等配置脚本重跑一遍。
-/// 只有服务不存在（或旧版本安装没写过权限、`sc start` 被拒绝）时才升级执行
-/// 完整的安装脚本。
+/// When installed, take the fast path: no config rewrite, no elevation, just `sc start`. Installation already put the
+/// current user's SID into the service DACL with start/stop permission (see [_serviceSddl]), so
+/// reopening the app after a manual stop does not prompt for UAC and does not wait for the config script to rerun.
+/// Only when the service does not exist (or an old install did not write permissions and `sc start` is denied) does it
+/// elevate and run the full install script.
 Future<bool> startService() async {
   if (_serviceExists()) {
     final state = _serviceState();
     final started = Process.runSync('sc', ['start', windowService]);
-    // 0 = 已下发启动；1061 = 正处在 STOP_PENDING 之类无法接受控制的状态，
-    // 这几种情况都直接等服务切到 RUNNING，不必再提权重跑配置脚本。
+    // 0 = start issued; 1061 = in a state like STOP_PENDING that cannot accept control,
+    // in both cases just wait for the service to reach RUNNING without re-running the config script elevated.
     if (started.exitCode == 0 ||
         started.exitCode == 1061 ||
         state == 2 ||
@@ -65,17 +65,17 @@ Future<bool> startService() async {
   );
 }
 
-/// 停止服务（保留已安装状态）。
+/// Stops the service (keeps it installed).
 ///
-/// 先按普通权限 `sc stop`（安装时已给当前用户停止权限），只有被拒绝时才提权。
-/// 返回服务是否已停止。
+/// First runs `sc stop` unelevated (installation granted the current user stop permission), elevating only if denied.
+/// Returns whether the service is stopped.
 Future<bool> stopService() async {
   final state = _serviceState();
-  if (state == null || state == 1) return true; // 未安装/已停止
+  if (state == null || state == 1) return true; // not installed / stopped
 
   final stop = Process.runSync('sc', ['stop', windowService]);
   final needsElevation =
-      stop.exitCode != 0 && stop.exitCode != 1062; // 1062 = 服务未启动
+      stop.exitCode != 0 && stop.exitCode != 1062; // 1062 = service not started
   if (needsElevation) {
     final code = await _runElevated('sc stop $windowService\n');
     if (code == errorCancelled) return false;
@@ -83,15 +83,15 @@ Future<bool> stopService() async {
 
   for (var i = 0; i < 50; i++) {
     final s = _serviceState();
-    if (s == null || s == 1) return true; // 服务不存在或已停止
+    if (s == null || s == 1) return true; // service missing or stopped
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }
   return _serviceState() == 1;
 }
 
-/// 卸载服务。停止 + `sc delete`，单次 UAC。
+/// Uninstalls the service: stop + `sc delete`, one UAC prompt.
 ///
-/// 返回服务是否已不存在；用户取消 UAC 返回 false。
+/// Returns whether the service no longer exists; returns false if the user cancels UAC.
 Future<bool> uninstallService() async {
   if (!_serviceExists()) return true;
   const script =
@@ -109,23 +109,23 @@ reg delete "HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\$w
   final code = await _runElevated(script);
   if (code == errorCancelled) return false;
   for (var i = 0; i < 10; i++) {
-    // sc delete 后服务可能短暂处于 marked-for-deletion
+    // After sc delete the service may briefly be marked-for-deletion
     if (!_serviceExists()) return true;
     await Future<void>.delayed(const Duration(milliseconds: 500));
   }
   return !_serviceExists();
 }
 
-/// 服务是否处于运行状态（4=RUNNING，2=START_PENDING）。查询无需提权。
+/// Whether the service is running (4=RUNNING, 2=START_PENDING). Querying needs no elevation.
 bool isServiceRunning() {
   final s = _serviceState();
   return s == 4 || s == 2;
 }
 
-/// 服务是否已安装。查询无需提权。
+/// Whether the service is installed. Querying needs no elevation.
 bool isServiceInstalled() => _serviceExists();
 
-/// install 脚本（不含 start），行为见 [installService]。
+/// Install script (without start); see [installService] for behavior.
 String _installScript() {
   final raw = p.join(
     p.dirname(Platform.resolvedExecutable),
@@ -138,15 +138,15 @@ String _installScript() {
   if (!File(raw).existsSync()) {
     throw StateError('Bundled Windows clashyService is missing: $raw');
   }
-  // 含空格时 binPath 的值本身需带引号，否则 SCM 拆分导致启动失败。
-  // `--allowed-sid` 把控制管道的 DACL 收窄到安装服务的那个用户：服务以
-  // LocalSystem 跑，不能默认让本机任意用户都能驱动它。
+  // When it contains spaces, binPath itself must be quoted, otherwise SCM splits it and startup fails.
+  // `--allowed-sid` narrows the control pipe DACL to the user who installed the service: the service runs as
+  // LocalSystem and must not let any local user drive it by default.
   final sid = _currentUserSid();
   final binPath = '"\\"$raw\\" --allowed-sid $sid"';
 
-  // 服务以 LocalSystem 运行，Wintun 适配器由它自己创建。
-  // `sc sdset` 把当前用户加进服务 DACL：只有启动/停止/查询权限，没有改配置
-  // 或删除权限，这样之后开 App 只需普通权限 `sc start`，不再弹 UAC。
+  // The service runs as LocalSystem and creates the Wintun adapter itself.
+  // `sc sdset` adds the current user to the service DACL with start/stop/query permission only, no config-change
+  // or delete permission, so later `sc start` from the app needs no elevation and shows no UAC.
   return 'sc ${_serviceExists() ? 'config' : 'create'} $windowService '
       'binPath= $binPath start= demand obj= "LocalSystem"\n'
       'sc description $windowService "$_description"\n'
@@ -157,10 +157,10 @@ String _installScript() {
       'sc sdset $windowService "${_serviceSddl(sid)}"\n';
 }
 
-/// 服务对象的安全描述符：默认主体保持原权限，额外授予 [sid] 启动、停止、
-/// 查询状态和读控制权（RP/WP/LC/RC）。
+/// Security descriptor for the service object: keep default permissions and additionally grant [sid] start, stop,
+/// status query, and read control (RP/WP/LC/RC).
 ///
-/// 只加这四个权限，改配置、删除、写 DACL 仍然只有 SYSTEM/Administrators 能做。
+/// Only these four permissions are added; config changes, deletion, and DACL writes remain restricted to SYSTEM/Administrators.
 String _serviceSddl(String sid) =>
     'D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)'
     '(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)'
@@ -168,8 +168,8 @@ String _serviceSddl(String sid) =>
     '(A;;CCLCSWLOCRRC;;;IU)'
     '(A;;CCLCSWLOCRRC;;;SU)';
 
-/// 等 SCM 把服务切到 RUNNING。`sc start` 返回后服务通常还在 START_PENDING，
-/// 用 100ms 间隔轮询，命中就走，不再固定等满 10 秒。
+/// Waits for SCM to switch the service to RUNNING. After `sc start` returns the service is usually still START_PENDING;
+/// poll every 100ms and return on hit instead of always waiting a full 10 seconds.
 Future<bool> _waitUntilRunning() async {
   for (var i = 0; i < 100; i++) {
     if (_serviceState() == 4) return true;
@@ -183,10 +183,10 @@ bool _serviceExists() {
   return r.exitCode == 0;
 }
 
-/// 当前登录用户的 SID，用作服务管道的唯一授权主体。
+/// SID of the current logged-in user, used as the sole authorized principal for the service pipe.
 ///
-/// 直接取 `whoami /user` 输出里的 SID 字面量：SID 与系统语言无关，比解析
-/// 用户名/域更稳。
+/// Read the SID literal directly from `whoami /user` output: SIDs are locale-independent, more reliable than parsing
+/// usernames/domains.
 String _currentUserSid() {
   final r = Process.runSync('whoami', ['/user']);
   if (r.exitCode != 0) {
@@ -199,9 +199,9 @@ String _currentUserSid() {
   return match.group(0)!;
 }
 
-/// 读取 `sc query` 的 STATE 数字（数字与系统语言无关）。
+/// Reads the STATE number from `sc query` (numbers are locale-independent).
 ///
-/// 1=STOPPED 2=START_PENDING 3=STOP_PENDING 4=RUNNING；服务不存在返回 null。
+/// 1=STOPPED 2=START_PENDING 3=STOP_PENDING 4=RUNNING; returns null if the service does not exist.
 int? _serviceState() {
   final r = Process.runSync('sc', ['query', windowService]);
   if (r.exitCode != 0) return null;
@@ -209,13 +209,13 @@ int? _serviceState() {
   return m == null ? null : int.parse(m.group(1)!);
 }
 
-// ==================== UAC 提权（ShellExecuteEx runas） ====================
+// ==================== UAC elevation (ShellExecuteEx runas) ====================
 //
-// 与 Linux(pkexec)/macOS(osascript administrator) 对等：进程未提权时
-// 弹出系统 UAC 密码框，以管理员权限执行管理脚本；用户取消返回
-// [errorCancelled]（ERROR_CANCELLED）。
+// Matches Linux (pkexec) / macOS (osascript administrator): when not elevated,
+// show the system UAC prompt and run the management script as administrator; user cancel returns
+// [errorCancelled] (ERROR_CANCELLED).
 
-/// ERROR_CANCELLED：用户取消了 UAC 弹窗。
+/// ERROR_CANCELLED: the user cancelled the UAC prompt.
 const errorCancelled = 1223;
 
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
@@ -284,9 +284,9 @@ bool _queryElevated() {
   }
 }
 
-/// 以管理员权限执行 bat 脚本：已提权时直接 `cmd /c`，否则弹 UAC（runas）。
+/// Runs a bat script as administrator: `cmd /c` directly when elevated, otherwise UAC (runas).
 ///
-/// 返回退出码；用户取消 UAC 返回 [errorCancelled]。
+/// Returns the exit code; returns [errorCancelled] if the user cancels UAC.
 Future<int> _runElevated(String script) async {
   final bat = File(
     '${Directory.systemTemp.path}${Platform.pathSeparator}'
@@ -307,9 +307,9 @@ Future<int> _runElevated(String script) async {
   }
 }
 
-/// ShellExecuteExW(runas) 启动 `cmd /c <bat>` 并等待退出码。
+/// Starts `cmd /c <bat>` via ShellExecuteExW(runas) and waits for the exit code.
 ///
-/// 阻塞调用，应在工作 isolate 中运行（UAC 交互期间不卡 UI isolate）。
+/// Blocking call; run it in a worker isolate so UAC interaction does not block the UI isolate.
 int _shellExecuteRunas(String batPath, {bool elevated = false}) {
   final shellExecuteEx = _shell32
       .lookup<NativeFunction<Int32 Function(Pointer<_ShellExecuteInfo>)>>(
@@ -339,17 +339,17 @@ int _shellExecuteRunas(String batPath, {bool elevated = false}) {
   final params = '/c "${batPath.replaceAll('/', '\\')}"'.toNativeUtf16();
   try {
     info.ref.cbSize = sizeOf<_ShellExecuteInfo>();
-    // SEE_MASK_NOCLOSEPROCESS：拿到子进程句柄以等待退出码
+    // SEE_MASK_NOCLOSEPROCESS: get the child process handle to wait for the exit code
     info.ref.fMask = 0x00000040;
     info.ref.lpVerb = verb;
     info.ref.lpFile = file;
     info.ref.lpParameters = params;
-    // SW_HIDE：静默执行服务管理脚本，不显示 cmd 窗口。
+    // SW_HIDE: run the service management script silently without a cmd window.
     info.ref.nShow = 0;
 
     if (shellExecuteEx(info) == 0) {
       final err = getLastError();
-      // ERROR_CANCELLED：用户点了 UAC 弹窗的“否”
+      // ERROR_CANCELLED: the user clicked No in the UAC prompt
       return err == errorCancelled ? errorCancelled : (err == 0 ? 1 : err);
     }
 

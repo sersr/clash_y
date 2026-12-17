@@ -83,7 +83,7 @@ abstract final class ClashService {
   static Future<String> get iosControlSocketPath =>
       IOSVpnService.controlSocketPath;
 
-  /// 桌面端后台服务是否已安装。
+  /// Whether the desktop background service is installed.
   static Future<bool> isInstalled() async {
     if (Platform.isMacOS) return MacOSServiceProcess.isInstalled();
     if (Platform.isLinux) return isSystemdServiceInstalled();
@@ -112,9 +112,9 @@ abstract final class ClashService {
       return;
     }
     if (serviceVersion == null) {
-      // socket 还没就绪时读不到版本（守护进程刚被 launchd 拉起、或者正在
-      // 重装）。这时候重装会把一个正在跑的代理掐断一次，先等它把 socket
-      // 交出来再问一次。
+      // The version cannot be read before the socket is ready (the daemon was just launched by launchd, or is being
+      // reinstalled). Reinstalling now would cut off a running proxy once, so wait for it to hand over the socket first
+      // and ask again.
       if (await waitForService(timeout: const Duration(seconds: 3))) {
         serviceVersion = await ClashServiceApi.getServiceVersion();
       }
@@ -218,14 +218,14 @@ abstract final class ClashService {
   /// [profile] carries the configuration directory, subscription, and optional
   /// script the service uses while the app is not running.
   ///
-  /// [allowList] 为 `true` 时仅将 [allowedApplications]（以及 Android VPN
-  /// 自身包名）纳入 VPN；为 `false` 时使用全局路由和
-  /// [disallowedApplications] 排除列表。
+  /// When [allowList] is `true`, only [allowedApplications] (plus the Android VPN
+  /// package name itself) are included in the VPN; when `false`, global routing and
+  /// the [disallowedApplications] exclusion list are used.
   ///
   /// Returns `false` if the platform has no VPN backend or startup fails.
-  /// 一键开代理：[startCore] 起内核后立刻 [startVpn]。
+  /// One-tap proxy start: [startCore] starts the core, then [startVpn] immediately.
   ///
-  /// 需要分开控制就单独调用这两个方法；[stopVpn] 只关代理，[stop] 才停内核。
+  /// Call the two methods separately for independent control; [stopVpn] only stops the proxy, [stop] stops the core.
   static Future<bool> start(
     ClashProfile profile, {
     bool allowList = false,
@@ -235,13 +235,13 @@ abstract final class ClashService {
     required String controllerSocketPath,
   }) async {
     if (Platform.isIOS) {
-      // iOS 的 core 只能跟隧道一起活，没有 core-only 阶段。
+      // On iOS the core only lives with the tunnel; there is no core-only phase.
       return IOSVpnService.start(profile);
     }
 
     if (Platform.isAndroid) {
-      // Android 的「开代理」命令在 `:vpn` 进程里一次把内核和代理（或 TUN）
-      // 建起来。先走 startCore 只会把内核起两遍，中间还会把入站端口关掉。
+      // Android's start-proxy command starts the core and the proxy (or TUN) at once in the `:vpn` process.
+      // Calling startCore first would start the core twice and close the inbound ports in between.
       return startVpn(
         profile,
         allowList: allowList,
@@ -267,14 +267,14 @@ abstract final class ClashService {
     );
   }
 
-  /// 开代理：打开入站端口（mixed 等），[tun] 为 `true` 时再装 TUN 接管系统
-  /// 流量。内核没起会先起。
+  /// Starts the proxy: opens inbound ports (mixed, etc.) and, when [tun] is `true`, also installs TUN to take over system
+  /// traffic. Starts the core first if it is not running.
   ///
-  /// `tun: false` 是「只有端口」的代理：App 自己把流量指到 mixed-port 即可，
-  /// 系统路由不变。移动端目前没有这条路径（Android 的 start 一定 establish
-  /// TUN，iOS 的 core 只能跟隧道一起活），[tun] 会被忽略。
+  /// `tun: false` is a ports-only proxy: the app points its traffic at mixed-port itself and
+  /// system routes are unchanged. Mobile has no such path right now (Android's start always establishes
+  /// TUN; the iOS core only lives with the tunnel), so [tun] is ignored.
   ///
-  /// 只想要「内核可用、API 可用、但不开代理」用 [startCore]。
+  /// To only have the core and API available without starting the proxy, use [startCore].
   static Future<bool> startVpn(
     ClashProfile profile, {
     bool allowList = false,
@@ -283,14 +283,14 @@ abstract final class ClashService {
     List<String> disallowedApplications = const [],
     required String controllerSocketPath,
   }) async {
-    // iOS 的 core 只能跟隧道一起活，没有「只开端口」的形态。
+    // On iOS the core only lives with the tunnel; there is no ports-only form.
     if (Platform.isIOS && !tun) {
       Log.w('proxy-only start is not supported on iOS; TUN stays on');
     }
 
     if (Platform.isAndroid) {
-      // tun=false：只开代理。core 按 config.yaml 拉起 mixed-port 等入站端口，
-      // 不建 TUN、不走 VPN 授权；客户端自己把代理指到这个端口。
+      // tun=false: ports only. The core opens mixed-port and other inbound ports from config.yaml,
+      // without TUN or VPN authorization; clients point their proxy at the port themselves.
       final requested = tun
           ? await android.AndroidVpnService.start(
               profile.configDir,
@@ -332,7 +332,7 @@ abstract final class ClashService {
       }
       final vpnResponse = await ClashServiceApi.startVpn(profile, tun: tun);
       if (!vpnResponse.success) return false;
-      // 关掉 TUN 时只能按代理判成功：入站端口起来了就算开起来了。
+      // When TUN is off, success is judged by the proxy alone: the proxy is up once inbound ports are listening.
       return tun ? await ClashServiceApi.isVpnActive() : await isProxyActive();
     }
 
@@ -358,16 +358,16 @@ abstract final class ClashService {
       // second instance that collides on the same named pipe.
       if (await ClashServiceApi.getServiceVersion() != null) return true;
       if (!await win.startService()) return false;
-      // 服务已经在 RUNNING，但命名管道可能还没开始监听；先短轮询到管道可用，
-      // 免得紧接着的 status 请求走进 2 秒一次的重试退避。
+      // The service is already RUNNING, but the named pipe may not be listening yet; poll briefly until the pipe is ready
+      // so the immediately following status request does not hit the 2-second retry backoff.
       await _waitUntilWindowsServiceReady();
       return true;
     }
     return false;
   }
 
-  /// 等待 Windows 服务的控制管道可用，最多 2 秒。管道迟迟不就绪时由
-  /// `_RetryInterceptor` 的重试退避兜底，所以这里只等、不判失败。
+  /// Waits for the Windows service control pipe, up to 2 seconds. If the pipe is still not ready,
+  /// `_RetryInterceptor`'s retry backoff handles it, so this only waits without reporting failure.
   static Future<void> _waitUntilWindowsServiceReady() async {
     for (var i = 0; i < 20; i++) {
       if (await ClashServiceApi.getServiceVersion() != null) return;
@@ -386,8 +386,8 @@ abstract final class ClashService {
   /// value for a few seconds.
   /// Which proxy state the platform reports. Waits until it reports [active].
   ///
-  /// 只开代理时 core 先交出 socket、再 ApplyConfig 拉起端口，读早了会拿到
-  /// 「还没开」，开关就会自己弹回去。
+  /// With ports-only proxy, the core hands over the socket first and then calls ApplyConfig to open ports; reading too early returns
+  /// 'not started yet' and the toggle bounces back by itself.
   static Future<bool> _waitForProxyState(
     bool active, {
     Duration timeout = const Duration(seconds: 5),
@@ -412,21 +412,21 @@ abstract final class ClashService {
     return false;
   }
 
-  /// core 推送的实时状态：连接建立、TUN 开合、每 30 秒心跳各一帧。
+  /// Real-time state pushed by the core: one frame on connection, on TUN open/close, and every 30 seconds as a heartbeat.
   ///
-  /// 移动端与桌面的 core 都在 `cs.sock` 上提供这条流；iOS 的隧道跟着系统
-  /// 走，没有控制 socket，返回空流，调用方回到轮询。
+  /// Both mobile and desktop cores serve this stream on `cs.sock`; the iOS tunnel follows the system
+  /// and has no control socket, so return an empty stream and let callers fall back to polling.
   static Stream<ClashStatus> watchStatus() {
     if (Platform.isIOS) return Stream<ClashStatus>.empty();
     return ClashServiceApi.watchStatus();
   }
 
-  /// 把路由模式交给服务端。桌面端的服务会就地生效并记进状态文件——App 关闭
-  /// 期间托盘改的模式就是这么存下来的，下次起内核 App 靠状态流先对齐它。
+  /// Hands the routing mode to the service. The desktop service applies it in place and records it in the state file — the mode
+  /// changed by the tray while the app is closed is stored this way; on the next core start the app aligns to it via the status stream.
   ///
-  /// Android 的 core 也在 cs.sock 后面，走同一个接口：就地切换，不重启内核；
-  /// 重载（含订阅刷新）之后由服务端重放这次选择，config.yaml 里的旧值不会盖回来。
-  /// iOS 的隧道没有控制 socket，返回 `false`，mode 只能随配置重载生效。
+  /// The Android core is also behind cs.sock and uses the same endpoint: switch in place without restarting the core;
+  /// after a reload (including subscription refresh) the service replays this choice so the old value in config.yaml does not override it.
+  /// The iOS tunnel has no control socket and returns `false`; mode only takes effect on config reload.
   static Future<bool> setMode(String mode) async {
     if (Platform.isIOS) return false;
     try {
@@ -441,10 +441,10 @@ abstract final class ClashService {
     }
   }
 
-  /// 代理是否在跑：入站端口在监听即为真，与 TUN 开不开无关。首页的运行
-  /// 状态用这个，TUN 的有无用 [isVpnActive]。
+  /// Whether the proxy is running: true when inbound ports are listening, independent of TUN. The home running
+  /// state uses this; use [isVpnActive] for whether TUN is installed.
   static Future<bool> isProxyActive() async {
-    // iOS 没有控制 socket，core 只能跟隧道一起活，隧道的状态就是代理的状态。
+    // iOS has no control socket; the core only lives with the tunnel, so tunnel state is proxy state.
     if (Platform.isIOS) return IOSVpnService.isActive();
     if (Platform.isAndroid || _isDesktop) {
       return ClashServiceApi.isClashRunning();
@@ -452,20 +452,20 @@ abstract final class ClashService {
     return false;
   }
 
-  /// TUN 是否装着（与代理是否在跑无关）。
+  /// Whether TUN is installed (independent of whether the proxy is running).
   static Future<bool> isVpnActive() async {
-    // Android 也问 cs.sock：状态由 core 依据真实 TUN 回答。之前是读服务进程
-    // 落盘的标记，进程被杀或手机重启后它仍写着「1」，首页就会一直转圈。
+    // Android also asks cs.sock: the core answers from the real TUN state. Previously it read a flag written to disk
+    // by the service process, which still said '1' after the process was killed or the phone rebooted, leaving the home page spinning forever.
     if (Platform.isAndroid) return ClashServiceApi.isVpnActive();
     if (Platform.isIOS) return IOSVpnService.isActive();
     if (_isDesktop) return ClashServiceApi.isVpnActive();
     return false;
   }
 
-  /// 起内核，但不开代理：控制器 API 就绪（/proxies 可用），不监听入站端口、
-  /// 不装 TUN。开代理用 [startVpn]。
+  /// Starts the core without starting the proxy: controller API is ready (/proxies works), inbound ports are not listening,
+  /// and TUN is not installed. Use [startVpn] to start the proxy.
   ///
-  /// iOS 的 core 只能跟隧道一起活，这里恒返回 false。
+  /// The iOS core only lives with the tunnel; always returns false here.
   static Future<bool> startCore(
     ClashProfile profile, {
     required String controllerSocketPath,
@@ -546,11 +546,11 @@ abstract final class ClashService {
     return true;
   }
 
-  /// 停桌面服务（launchd / systemd / SCM）；移动端没有「服务」这个概念，
-  /// 恒返回 `true`——要停移动端的内核请用 [stop]。
+  /// Stops the desktop service (launchd / systemd / SCM); mobile has no concept of a service,
+  /// so this always returns `true` — use [stop] to stop the mobile core.
   ///
-  /// Linux 只停止 systemd 服务、保留安装；Windows 停止 SCM 服务（未提权时
-  /// 弹 UAC）。已停止时直接返回 `true`，不触发提权。
+  /// On Linux this only stops the systemd service and keeps it installed; on Windows it stops the SCM service (prompts UAC
+  /// when not elevated). Returns `true` directly if already stopped, without triggering elevation.
   static Future<bool> stopService() async {
     if (!_isDesktop) return true;
 
@@ -574,11 +574,11 @@ abstract final class ClashService {
     return false;
   }
 
-  /// 关代理：撤 TUN 并关掉所有入站端口（mixed 等），内核与控制器继续存活，
-  /// 所以关掉之后 /proxies 仍然可用。要连内核一起停用 [stop]。
+  /// Stops the proxy: removes TUN and closes all inbound ports (mixed, etc.); the core and controller keep running,
+  /// so /proxies remains available afterwards. Use [stop] to stop the core too.
   ///
-  /// iOS 没有「只关代理」的形态：它的 core 跑在隧道进程里，关代理就等于
-  /// [stop]。
+  /// iOS has no 'proxy only' form: its core runs in the tunnel process, so stopping the proxy means
+  /// [stop].
   static Future<bool> stopVpn() async {
     if (Platform.isAndroid) {
       final stopped = await android.AndroidVpnService.stopVpn();
@@ -599,19 +599,19 @@ abstract final class ClashService {
     }
   }
 
-  /// 关代理：撤 TUN、关掉所有入站端口，但内核与控制器继续存活，所以
-  /// /proxies 等 API 仍然可用（托盘、UI 还能切节点）。要停内核用 [stopCore]。
+  /// Stops the proxy: removes TUN and closes all inbound ports, while the core and controller keep running, so
+  /// APIs such as /proxies remain available (the tray and UI can still switch nodes). Use [stopCore] to stop the core.
   ///
-  /// 移动端：Android 走 VPN 服务的「只关代理」路径，内核留在进程里；
-  /// iOS 的 core 跑在隧道进程里，关代理只能停隧道。
+  /// Mobile: Android uses the VPN service's 'proxy only' path and keeps the core in the process;
+  /// the iOS core runs in the tunnel process, where stopping the proxy can only stop the tunnel.
   static Future<bool> stop() async {
     if (Platform.isAndroid) {
       final stopped = await android.AndroidVpnService.stopVpn();
       if (!stopped) return false;
       return _waitForVpnState(false);
     }
-    // iOS 的 core 跑在隧道进程里，没有「内核活着但代理关着」的形态：
-    // 关代理只能停隧道（内核随之结束），所以这里等价于 [stopCore]。
+    // The iOS core runs in the tunnel process; there is no 'core alive, proxy off' form:
+    // stopping the proxy can only stop the tunnel (ending the core), so this is equivalent to [stopCore].
     if (Platform.isIOS) {
       return IOSVpnService.close();
     }
@@ -626,8 +626,8 @@ abstract final class ClashService {
     }
   }
 
-  /// 停内核：代理与内核一起结束。桌面端只停内核，服务进程还在（停服务用
-  /// [stopService]）；移动端连 VPN 服务进程一起收掉。
+  /// Stops the core: proxy and core end together. On desktop this only stops the core; the service process stays (use
+  /// [stopService] to stop the service); on mobile the VPN service process is torn down too.
   static Future<bool> stopCore() async {
     if (Platform.isAndroid) {
       final stopped = await android.AndroidVpnService.close();
@@ -648,10 +648,10 @@ abstract final class ClashService {
     }
   }
 
-  /// 卸载桌面端的服务本体。移动端没有「卸载服务」这回事：它们只有
-  /// [stop]（停内核）与 [stopService]（无操作），这里恒返回 false。
+  /// Uninstalls the desktop service itself. Mobile has no 'uninstall service': it only has
+  /// [stop] (stops the core) and [stopService] (no-op), so this always returns false.
   ///
-  /// Linux 删除 systemd unit；Windows 卸载 SCM 服务（未提权时弹 UAC）。
+  /// On Linux this removes the systemd unit; on Windows it uninstalls the SCM service (prompts UAC when not elevated).
   static Future<bool> uninstall() async {
     if (!_isDesktop) return false;
 

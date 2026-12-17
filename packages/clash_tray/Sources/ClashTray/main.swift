@@ -149,8 +149,8 @@ private struct ClashClient {
     let serviceSocket: String?
     let clashSocket: String?
 
-    /// 服务端控制面：/clash/* 这些接口挂在 service socket 上，不是 clash
-    /// 控制器 socket（/configs、/proxies 那些才是后者）。
+    /// Service control surface: the /clash/* endpoints live on the service socket, not the clash
+    /// controller socket (/configs, /proxies are the latter).
     private func serviceRequest(
         method: String,
         path: String,
@@ -173,7 +173,7 @@ private struct ClashClient {
         return readResponse(fd)
     }
 
-    /// 通用的服务端布尔状态查询。
+    /// Generic boolean status query on the service.
     private func serviceBool(path: String) -> Bool {
         guard let response = serviceRequest(method: "GET", path: path),
             (200..<300).contains(response.statusCode),
@@ -182,18 +182,18 @@ private struct ClashClient {
         return json["data"] as? Bool ?? false
     }
 
-    /// 代理是否在跑（/clash/status）。
+    /// Whether the proxy is running (/clash/status).
     func isRunning() -> Bool { serviceBool(path: "/clash/status") }
 
-    /// 内核是否在跑（GET /clash/core/status）：与代理是否开着无关。
+    /// Whether the core is running (GET /clash/core/status): independent of whether the proxy is on.
     func isCoreRunning() -> Bool { serviceBool(path: "/clash/core/status") }
 
-    /// start：起内核并开代理。托盘没有 profile，服务端沿用持久化的那份。
+    /// start: start the core and the proxy. The tray has no profile, so the service reuses the persisted one.
     func start() {
         _ = serviceRequest(method: "POST", path: "/clash", body: Data("{}".utf8))
     }
 
-    /// stop：撤代理并结束内核。
+    /// stop: stop the proxy and shut down the core.
     func stop() {
         _ = serviceRequest(method: "POST", path: "/clash/stop")
     }
@@ -238,8 +238,8 @@ private struct ClashClient {
         }
     }
 
-    /// 改 mode 走服务端：它在内核上就地切模式，并把新值放进状态流，App 收到后
-    /// 会同步自己的设置，下次 reload 才不会把这里的选择冲掉。
+    /// Mode changes go through the service: it switches the core in place and pushes the new value into the status stream; once the app
+    /// receives it, it syncs its settings so the next reload does not override this choice.
     func selectMode(_ mode: String) -> Bool {
         guard let body = jsonBody(["mode": mode]),
             let response = serviceRequest(
@@ -322,7 +322,7 @@ private struct ClashClient {
         }
     }
 
-    /// 订阅 mihomo 的 `/traffic`，每行一个 JSON；返回时表示流已断开。
+    /// Subscribes to mihomo's `/traffic`, one JSON per line; returning means the stream has disconnected.
     func streamTraffic(onLine: (Int, Int) -> Void) -> Bool {
         guard let path = clashSocket, let fd = openUnixSocket(path, timeout: 10) else {
             return false
@@ -496,7 +496,7 @@ private func templateTrayImage(from image: NSImage, size: NSSize) -> NSImage? {
 
 private final class TraySpeedView: NSView {
     private static let minimumWidth: CGFloat = 42
-    /// 宽度按 8pt 量化，避免每秒因数字位数变化而触发状态栏长度重排。
+    /// Quantize width to 8pt so per-second digit changes do not trigger status bar length reflow.
     private static let widthQuantum: CGFloat = 8
     private var titleWidth = TraySpeedView.minimumWidth
     private var attributedTitle: NSAttributedString?
@@ -524,7 +524,7 @@ private final class TraySpeedView: NSView {
 
     @discardableResult
     func setTitle(_ title: String) -> Bool {
-        // 文本没变就完全不重绘。
+        // Skip redraw completely when the text is unchanged.
         if title == lastTitle { return false }
         lastTitle = title
 
@@ -561,7 +561,7 @@ private final class TraySpeedView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let attributedTitle else { return }
-        // 高度在 setTitle 时算好并缓存，draw 不再做文本排版。
+        // Height is computed and cached in setTitle; draw does no text layout.
         let textHeight = cachedTextHeight
         let y = max((bounds.height - textHeight) / 2, 0)
         attributedTitle.draw(in: NSRect(x: 0, y: y, width: bounds.width, height: textHeight))
@@ -612,7 +612,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var contentView: TrayContentView!
-    /// 状态栏刷新下限间隔：mihomo 的 /traffic 每秒一条，不必每秒重绘状态栏。
+    /// Minimum status bar refresh interval: mihomo sends one /traffic line per second, so no need to redraw the status bar every second.
     private static let speedMinInterval: TimeInterval = 2
     private var lastSpeedAppliedAt = Date.distantPast
     private var pendingSpeed: (up: Int, down: Int)?
@@ -626,8 +626,8 @@ private final class TrayController: NSObject, NSApplicationDelegate {
     private var proxyGroupItems: [NSMenuItem] = []
     private var cachedProxyGroups: [ProxyGroup]?
     private var isRunning = false
-    /// 内核的控制器 API 是否可用（/configs、/proxies 能读）。代理关着时
-    /// 这个仍然是 true，菜单里的模式与代理组照常可用。
+    /// Whether the core controller API is available (/configs and /proxies readable). When the proxy is off
+    /// this is still true, so mode and proxy group menus remain usable.
     private var isCoreAvailable = false
     private var isRefreshingMenuState = false
     private var menuRefreshTimer: Timer?
@@ -698,10 +698,10 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         menu = NSMenu()
 
         showAppItem = menu.addItem(
-            withTitle: "显示 Clashy", action: #selector(openApp), keyEquivalent: ""
+            withTitle: "Show Clashy", action: #selector(openApp), keyEquivalent: ""
         )
         vpnToggleItem = menu.addItem(
-            withTitle: "启动", action: #selector(toggleVpn), keyEquivalent: ""
+            withTitle: "Start", action: #selector(toggleVpn), keyEquivalent: ""
         )
         vpnToggleItem.target = self
         menu.addItem(.separator())
@@ -719,13 +719,13 @@ private final class TrayController: NSObject, NSApplicationDelegate {
             modeItems[mode] = item
         }
         menu.addItem(.separator())
-        let loadingItem = menu.addItem(withTitle: "正在加载代理组…", action: nil, keyEquivalent: "")
+        let loadingItem = menu.addItem(withTitle: "Loading proxy groups...", action: nil, keyEquivalent: "")
         loadingItem.isEnabled = false
         proxyGroupItems = [loadingItem]
 
         proxyGroupSeparator = NSMenuItem.separator()
         menu.addItem(proxyGroupSeparator)
-        vpnItem = menu.addItem(withTitle: "退出", action: #selector(exitTray), keyEquivalent: "")
+        vpnItem = menu.addItem(withTitle: "Quit", action: #selector(exitTray), keyEquivalent: "")
         vpnItem.target = self
     }
 
@@ -741,7 +741,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
             return
         }
 
-        // macOS 的双击会先派发一次单击，用点击间隔自行判定，避免依赖 clickCount。
+        // A double-click on macOS dispatches a single click first; measure the click interval instead of relying on clickCount.
         let now = Date()
         let isDoubleClick = lastClickAt.map { now.timeIntervalSince($0) < 0.35 } ?? false
         clickWork?.cancel()
@@ -760,8 +760,8 @@ private final class TrayController: NSObject, NSApplicationDelegate {
     }
 
     private func showMenu() {
-        // 弹出前同步取一次状态：异步刷新要等 IO，菜单会先画出旧内容
-        // （代理组为空、模式全灰），看起来就像“组都没了”。
+        // Fetch the state synchronously before showing the menu: async refresh waits on IO, and the menu would render stale content
+        // (empty proxy groups, all modes greyed out), looking as if all groups disappeared.
         refreshMenuStateNow()
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
@@ -786,12 +786,12 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         ) { _, _ in }
     }
 
-    /// 启动/暂停：对应 start（起内核 + 开代理）与 stop（停内核）。
+    /// Start/Pause: maps to start (start core + proxy) and stop (stop core).
     @objc private func toggleVpn() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            // 分支看代理开没开（/clash/status），不是内核可不可用：内核常驻，
-            // isCoreAvailable 一直是 true，之前那样点「启动」还会再 stop 一次。
+            // Decide by whether the proxy is running (/clash/status), not core availability: the core is always running,
+            // so isCoreAvailable is always true, and clicking Start as before would call stop again.
             if self.client.isRunning() {
                 self.client.stop()
             } else {
@@ -801,7 +801,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 退出：先 stop（关代理 + 停内核），再关掉 Clashy app，最后关托盘本身。
+    /// Quit: stop first (stop proxy + stop core), then quit the Clashy app, then quit the tray itself.
     @objc private func exitTray() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
@@ -811,7 +811,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 让 Clashy app 正常退出；它若卡住再强杀，免得托盘退了 app 还留着。
+    /// Quits the Clashy app gracefully; kills it if it hangs, so quitting the tray does not leave the app behind.
     private func quitApp() {
         guard let bundleId = options.bundleId,
             let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
@@ -881,7 +881,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         menuRefreshTimer = timer
     }
 
-    /// 主线程同步取一次状态并应用：菜单弹出前调用，保证打开就是最新状态。
+    /// Fetches and applies state synchronously on the main thread before the menu is shown, so it opens with the latest state.
     private func refreshMenuStateNow() {
         let coreRunning = client.isCoreRunning()
         let mode = coreRunning ? client.currentMode() : nil
@@ -900,8 +900,8 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         isRefreshingMenuState = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            // 只要内核在跑（关闭代理但 API 可用也算），模式与代理组就可用；
-            // 代理是否在跑只影响网速采集。
+            // Mode and proxy groups are usable whenever the core is running (even with the proxy off, the API works);
+            // whether the proxy is running only affects traffic sampling.
             let coreRunning = self.client.isCoreRunning()
             let mode = coreRunning ? self.client.currentMode() : nil
             let vpnActive = coreRunning ? self.client.isRunning() : false
@@ -956,11 +956,11 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 控制器 API 是否可用：决定模式选项、代理组能不能点。启动/暂停的标题
-    /// 跟的是代理状态（见 setVpnActive），内核常驻，不能拿它当标题依据。
+    /// Whether the controller API is available: decides whether mode options and proxy groups are clickable. The Start/Pause title
+    /// follows proxy state (see setVpnActive); the core is always running, so it cannot drive the title.
     private func setCoreAvailable(_ value: Bool) {
         isCoreAvailable = value
-        // 代理关着也能点「启动」，所以这一项永远可点。
+        // Start stays clickable even with the proxy off, so this item is always enabled.
         vpnToggleItem?.isEnabled = true
         modeItems.values.forEach { $0.isEnabled = value }
         for groupItem in proxyGroupItems {
@@ -972,12 +972,12 @@ private final class TrayController: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 代理是否在跑：决定「启动/暂停」的标题与网速显示。
+    /// Whether the proxy is running: decides the Start/Pause title and traffic display.
     private func setVpnActive(_ value: Bool) {
         isRunning = value
-        // 启动/暂停 = start / stop：代理开着显示「暂停」，关着显示「启动」。
-        vpnToggleItem?.title = value ? "暂停" : "启动"
-        // 「退出」永远可用：代理关着时也能退出托盘。
+        // Start/Pause = start / stop: show Pause when the proxy is on, Start when off.
+        vpnToggleItem?.title = value ? "Pause" : "Start"
+        // Quit is always enabled: the tray can be quit even when the proxy is off.
         vpnItem?.isEnabled = true
         if !value {
             updateSpeed(up: 0, down: 0)
@@ -991,8 +991,8 @@ private final class TrayController: NSObject, NSApplicationDelegate {
     }
 
     private func updateProxyGroups(_ groups: [ProxyGroup]) {
-        // groups 没变且菜单项还在时直接跳过；items 被清空过（比如 API
-        // 短暂不可用）就重来一遍，否则代理组会一直空着。
+        // Skip if groups are unchanged and menu items still exist; rebuild if items were cleared (e.g. API
+        // briefly unavailable), otherwise proxy groups would stay empty.
         guard groups != cachedProxyGroups || proxyGroupItems.isEmpty else { return }
         cachedProxyGroups = groups
         for item in proxyGroupItems {
@@ -1008,7 +1008,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
             let submenu = NSMenu()
             if group.options.isEmpty {
                 let emptyItem = NSMenuItem(
-                    title: "暂无可用节点",
+                    title: "No available nodes",
                     action: nil,
                     keyEquivalent: ""
                 )
@@ -1032,7 +1032,7 @@ private final class TrayController: NSObject, NSApplicationDelegate {
             groupItem.submenu = submenu
             groupItem.isEnabled = isCoreAvailable
             if !group.supportsManualSelection {
-                groupItem.toolTip = "此代理组不支持手动切换"
+                groupItem.toolTip = "Manual selection is not supported for this proxy group"
             }
             let insertionIndex = menu.index(of: proxyGroupSeparator)
             menu.insertItem(groupItem, at: insertionIndex)

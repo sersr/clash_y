@@ -53,7 +53,7 @@ func writeConfig(t *testing.T, dir string, body string) string {
 
 func TestNeededGeoSite(t *testing.T) {
 	dir := homeDir(t)
-	files := Needed([]byte("rules:\n  - GEOSITE,CN,全局直连\n  - MATCH,DIRECT\n"))
+	files := Needed([]byte("rules:\n  - GEOSITE,CN,global-direct\n  - MATCH,DIRECT\n"))
 	if len(files) != 1 {
 		t.Fatalf("expected one file, got %+v", files)
 	}

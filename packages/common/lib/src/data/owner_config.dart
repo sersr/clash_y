@@ -3,7 +3,7 @@ part of '_g.dart';
 const _deep = DeepCollectionEquality();
 
 // ============================================================
-// DNS 回落过滤
+// DNS fallback filter
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoFallbackFilter {
@@ -73,7 +73,7 @@ class MihomoFallbackFilter {
 }
 
 // ============================================================
-// DNS 配置
+// DNS configuration
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoDnsConfig {
@@ -317,7 +317,7 @@ class MihomoDnsConfig {
 }
 
 // ============================================================
-// TUN 配置
+// TUN configuration
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoTunConfig {
@@ -544,7 +544,7 @@ class MihomoTunConfig {
     disableIcmpForwarding,
   ]);
 
-  /// 创建副本
+  /// Creates a copy
   MihomoTunConfig copyWith({
     bool? enable,
     String? device,
@@ -628,7 +628,7 @@ class MihomoTunConfig {
 }
 
 // ============================================================
-// 嗅探器配置
+// Sniffer configuration
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoSnifferConfig {
@@ -730,7 +730,7 @@ class MihomoSnifferConfig {
 }
 
 // ============================================================
-// 代理组配置
+// Proxy group configuration
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoProxyGroup {
@@ -888,11 +888,11 @@ class MihomoProxyGroup {
 }
 
 // ============================================================
-// 根配置
+// Root configuration
 // ============================================================
 @JsonSerializable(explicitToJson: true, includeIfNull: false)
 class MihomoRootConfig {
-  // --- 代理端口 ---
+  // --- Proxy ports ---
   @JsonKey(name: 'port')
   final int port;
 
@@ -908,7 +908,7 @@ class MihomoRootConfig {
   @JsonKey(name: 'tproxy-port')
   final int? tproxyPort;
 
-  // --- 局域网访问 ---
+  // --- LAN access ---
   @JsonKey(name: 'allow-lan')
   final bool allowLan;
 
@@ -921,21 +921,21 @@ class MihomoRootConfig {
   @JsonKey(name: 'lan-disallowed-ips')
   final List<String>? lanDisallowedIps;
 
-  // --- 认证 ---
+  // --- Authentication ---
   @JsonKey(name: 'authentication')
   final List<String>? authentication;
 
   @JsonKey(name: 'skip-auth-prefixes')
   final List<String>? skipAuthPrefixes;
 
-  // --- 运行模式 ---
+  // --- Run mode ---
   @JsonKey(name: 'mode')
   final String mode;
 
   @JsonKey(name: 'log-level')
   final String logLevel;
 
-  // --- 网络与性能 ---
+  // --- Network and performance ---
   @JsonKey(name: 'ipv6')
   final bool ipv6;
 
@@ -967,11 +967,11 @@ class MihomoRootConfig {
   @JsonKey(name: 'disable-keep-alive')
   final bool? disableKeepAlive;
 
-  // --- 进程匹配 ---
+  // --- Process matching ---
   @JsonKey(name: 'find-process-mode')
   final String? findProcessMode;
 
-  // --- 外部控制 API ---
+  // --- External controller API ---
   @JsonKey(name: 'external-controller')
   final String? externalController;
 
@@ -987,7 +987,7 @@ class MihomoRootConfig {
   @JsonKey(name: 'allow-origins')
   final List<String>? allowOrigins;
 
-  // --- 地理数据 ---
+  // --- Geo data ---
   @JsonKey(name: 'geo-auto-update')
   final bool? geoAutoUpdate;
 
@@ -997,14 +997,14 @@ class MihomoRootConfig {
   @JsonKey(name: 'geox-url')
   final Map<String, dynamic>? geoxUrl;
 
-  // --- 其他 ---
+  // --- Other ---
   @JsonKey(name: 'hosts')
   final Map<String, dynamic>? hosts;
 
   @JsonKey(name: 'profile')
   final Map<String, dynamic>? profile;
 
-  // --- 嵌套配置块 ---
+  // --- Nested config blocks ---
   @JsonKey(name: 'dns')
   final MihomoDnsConfig dns;
 
@@ -1014,7 +1014,7 @@ class MihomoRootConfig {
   @JsonKey(name: 'sniffer')
   final MihomoSnifferConfig? sniffer;
 
-  // --- 数组/映射配置 ---
+  // --- Array/map config ---
   @JsonKey(name: 'proxies')
   final List<dynamic>? proxies;
 

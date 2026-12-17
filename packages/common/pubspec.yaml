@@ -1,5 +1,5 @@
 name: common
-description: Shared foundation package for Clashy: common widgets, storage, color themes, and utility extensions.
+description: Shared foundation package for Clashy providing common widgets, storage, color themes, and utility extensions.
 version: 0.0.1
 publish_to: none
 resolution: workspace

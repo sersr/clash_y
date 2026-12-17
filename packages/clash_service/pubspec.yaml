@@ -1,5 +1,5 @@
 name: clash_service
-description: Clashy 桌面服务客户端（多平台服务安装/控制与 IPC API）。
+description: Clashy desktop service client (multi-platform service install/control and IPC API).
 version: 1.0.0
 # repository: https://github.com/my_org/my_repo
 publish_to: none

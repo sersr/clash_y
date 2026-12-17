@@ -71,12 +71,12 @@ final class ClashApi {
     return null;
   }
 
-  /// 按 config.yaml 里的分组顺序重排 [proxies]。
+  /// Reorders [proxies] according to the group order in config.yaml.
   ///
-  /// `/proxies` 是 mihomo 内部的一张 Go map，`encoding/json` 编码时按 key 排序，
-  /// 订阅里写的分组顺序就丢了，而首页的 Tab 顺序直接来自这个列表。GLOBAL 组的
-  /// `all` 是按配置顺序展开的（节点在前、分组在后），拿它当秩序表即可，不必再读
-  /// 一遍 config.yaml，配置热更新之后也会自动跟上。
+  /// `/proxies` is a Go map inside mihomo; `encoding/json` sorts keys when encoding,
+  /// which loses the group order from the subscription, while the home tabs come straight from this list. The GLOBAL group's
+  /// `all` is expanded in config order (nodes first, groups after), so it can serve as the order table without re-reading
+  /// config.yaml, and it follows hot config reloads automatically.
   static void _restoreConfigOrder(List<ProxyItem> proxies) {
     final globalIndex = proxies.indexWhere((e) => e.name == 'GLOBAL');
     if (globalIndex < 0) return;
@@ -88,7 +88,7 @@ final class ClashApi {
         rank.putIfAbsent(name, () => rank.length);
       }
     }
-    // all 里没出现过的分组（理论上不会）按当前顺序接在后面，避免它们抖动。
+    // Groups missing from `all` (should not happen) are appended in current order to avoid jitter.
     for (final proxy in proxies) {
       if (proxy.name != 'GLOBAL') {
         rank.putIfAbsent(proxy.name, () => rank.length);
@@ -162,11 +162,11 @@ final class ClashApi {
   }
 
   String generateWebSocketKey() {
-    // 1. 生成 16 个字节的随机数
+    // 1. Generate 16 random bytes
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
 
-    // 2. 将其转换为 Base64 字符串
+    // 2. Convert them to a Base64 string
     return base64.encode(bytes);
   }
 

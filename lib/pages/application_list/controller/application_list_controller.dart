@@ -57,7 +57,7 @@ class ApplicationListController extends ProviderBase {
 
   Set<String> get selectedPackages => _selectedPackages.value;
 
-  /// 选中集合的节点，供 `watch(context)` 的 widget 读取。
+  /// Node for the selected set, read by widgets that `watch(context)`.
   NotifierRef<Set<String>> get selectedPackagesRaw => _selectedPackages;
 
   late final _filteredApplications = ((Ref ref) {
@@ -81,7 +81,7 @@ class ApplicationListController extends ProviderBase {
   List<InstalledApplication> get visibleApplications =>
       _filteredApplications.value;
 
-  /// 过滤结果的节点，供 `watch(context)` 的 widget 读取。
+  /// Node for the filtered result, read by widgets that `watch(context)`.
   NotifierRef<List<InstalledApplication>> get visibleApplicationsRaw =>
       _filteredApplications;
 

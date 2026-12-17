@@ -54,8 +54,8 @@ class ClashVpnService : VpnService() {
 
         private const val PREFS_NAME = "clash_vpn_state"
         private const val KEY_ENABLED = "enabled"
-        // 「代理在跑」独立于 VPN 开关：只开代理时 enabled=false，但只要代理是开
-        // 着的，被系统杀掉后就要能自己回来，所以单独记一份。
+        // 'Proxy running' is independent of the VPN toggle: in proxy-only mode enabled=false, but as long as the proxy is on
+        // it must be able to come back after being killed by the system, so it is recorded separately.
         private const val KEY_PROXY_ENABLED = "proxyEnabled"
         private const val KEY_CONFIG_DIR = "configDir"
         private const val KEY_ALLOW_LIST = "allowList"
@@ -66,19 +66,19 @@ class ClashVpnService : VpnService() {
         private const val KEY_CONTROLLER_SOCKET = "controllerSocket"
         private const val KEY_UPDATE_TIME = "updateTime"
 
-        /** 上一次真正执行 `startCore` 的时刻（`System.currentTimeMillis()`）。 */
+        /** Time of the last real `startCore` call (`System.currentTimeMillis()`). */
         private const val KEY_LAST_START_AT = "lastStartAt"
 
-        /** 连续快速自动重启的计数（风暴等级）。 */
+        /** Count of rapid consecutive automatic restarts (storm level). */
         private const val KEY_STORM_LEVEL = "stormLevel"
 
         /**
-         * 重启风暴判定窗口与退避参数。
+         * Restart storm detection window and backoff parameters.
          *
-         * 自动重启距上次真正启动不足 [STORM_WINDOW_MS] 即认定为风暴：
-         * 第 1 次仍立即执行，之后按 `BACKOFF_BASE_MS * 2^(level-2)`
-         * 推迟全量启动，上限 [BACKOFF_MAX_MS]。启动间隔恢复到窗口之上
-         * 说明风暴结束，计数清零。
+         * An automatic restart less than [STORM_WINDOW_MS] after the last real start counts as a storm:
+         * the 1st is still immediate, later ones delay the full start by `BACKOFF_BASE_MS * 2^(level-2)`,
+         * capped at [BACKOFF_MAX_MS]. Once the start interval exceeds the window the storm has ended
+         * and the counter resets to zero.
          */
         private const val STORM_WINDOW_MS = 30_000L
         private const val BACKOFF_BASE_MS = 5_000L
@@ -94,12 +94,12 @@ class ClashVpnService : VpnService() {
         private const val TUN_MTU = 9000
 
         /**
-         * 开机 / 覆盖安装后的自恢复入口。
+         * Self-recovery entry point after boot / app update.
          *
-         * 系统重启会连进程带 sticky 标记一起清掉，只有广播能把服务重新拉起来。
-         * 判据与 sticky 重启一致：上次代理开着（TUN 或只开代理）就恢复。
-         * 非 directBootAware 的应用只在用户解锁后才收到 BOOT_COMPLETED，
-         * 所以这里读加密存储里的 prefs 是安全的。
+         * A system reboot clears both the process and the sticky flag; only a broadcast can bring the service back.
+         * Criteria match sticky restart: restore if the proxy was on (TUN or proxy-only).
+         * Non-directBootAware apps only receive BOOT_COMPLETED after the user unlocks,
+         * so reading prefs from encrypted storage here is safe.
          */
         fun resumeAfterBoot(context: Context) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -110,9 +110,9 @@ class ClashVpnService : VpnService() {
                 return
             }
 
-            // 开机广播经常比网络就绪更早：这时候拉起内核，DNS/订阅/geo 的
-            // 网络请求会卡在建立连接上（Go 侧默认无超时），整次启动挂死。
-            // 所以先等系统报「这张网已连通（VALIDATED）」再拉服务。
+            // The boot broadcast often arrives before the network is ready: starting the core now makes
+            // DNS/subscription/geo network requests hang while connecting (Go side has no default timeout), wedging startup.
+            // So wait until the system reports a validated network before starting the service.
             val launched = AtomicBoolean(false)
             val launch = Runnable {
                 if (launched.compareAndSet(false, true)) {
@@ -129,8 +129,8 @@ class ClashVpnService : VpnService() {
             } catch (t: Throwable) {
                 null
             }
-            // 注意 null 也要等：开机早期 activeNetwork 还是空的，这时立即启动
-            // 等于没等，内核照样卡在第一个网络请求上。
+            // Note: wait even when network is null: early at boot activeNetwork is still null, and starting immediately
+            // means no wait at all, so the core still hangs on the first network request.
             if (capabilities != null &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             ) {
@@ -154,7 +154,7 @@ class ClashVpnService : VpnService() {
                 }
 
                 override fun onAvailable(network: Network) {
-                    // 有的 ROM 只在这里给能力集，补查一次
+                    // Some ROMs only report capabilities here; check once more
                     val caps = manager.getNetworkCapabilities(network) ?: return
                     if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
                         done()
@@ -166,14 +166,14 @@ class ClashVpnService : VpnService() {
                     try {
                         manager.unregisterNetworkCallback(this)
                     } catch (t: Throwable) {
-                        // 已经注销过，忽略
+                        // Already unregistered; ignore
                     }
                     handler.post(launch)
                 }
             }
             try {
                 manager.registerDefaultNetworkCallback(callback)
-                // 兜底：90 秒还没等到就硬着头皮启动，总比开机后一直不开好
+                // Fallback: start anyway after 90 seconds; better than never starting after boot
                 handler.postDelayed(timeout, 90_000L)
                 Log.i(TAG, "boot resume waiting for a validated network (hasCapabilities=" +
                     (capabilities != null) + ")")
@@ -208,10 +208,10 @@ class ClashVpnService : VpnService() {
     private val executor = Executors.newSingleThreadExecutor()
     private val protectCallCount = AtomicInteger(0)
 
-    /** 退避用的主线程调度器（`onStartCommand`/`onDestroy` 都在主线程）。 */
+    /** Main-thread scheduler used for backoff (`onStartCommand`/`onDestroy` run on the main thread). */
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 排队等待退避到期的自动恢复任务，同一时刻至多一个。 */
+    /** Queued auto-recovery task waiting for its backoff to expire; at most one at a time. */
     private var pendingAutoStart: Runnable? = null
 
     @Volatile
@@ -246,8 +246,8 @@ class ClashVpnService : VpnService() {
     private var coreStarted = false
 
     /**
-     * 入站端口是否在监听。TUN 在跑时同样为 true；只开代理时 TUN 为 null/关，
-     * 端口开着，用来在 reloadConfig 时选对重建路径。
+     * Whether inbound ports are listening. Also true while TUN is running; in proxy-only mode TUN is null/off
+     * while ports are open, used to choose the right rebuild path in reloadConfig.
      */
     @Volatile
     private var proxyStarted = false
@@ -255,7 +255,7 @@ class ClashVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        // release 不需要把内核日志镜像到 logcat：那是同步 IPC，量大时拖慢启动。
+        // Release does not need to mirror core logs to logcat: it is synchronous IPC and slows startup when verbose.
         val debuggable =
             (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         ClashCore().setCoreLogEnabled(debuggable)
@@ -263,9 +263,9 @@ class ClashVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val receiver = intent?.getResultReceiver()
-        // startForegroundService 之后必须 5 秒内 startForeground，否则系统直接以
-        // ForegroundServiceDidNotStartInTimeException 杀掉进程（开机自恢复时踩过）。
-        // 真正的启动是异步的，所以先在这里同步把前台通知挂上，后面重复调用无副作用。
+        // After startForegroundService, startForeground must be called within 5 seconds, otherwise the system kills
+        // the process with ForegroundServiceDidNotStartInTimeException (hit during boot self-recovery).
+        // The real start is async, so attach the foreground notification synchronously here first; repeated calls later are harmless.
         if (intent?.action == VpnServiceContract.ACTION_START ||
             intent?.action == VpnServiceContract.ACTION_START_PROXY
         ) {
@@ -277,8 +277,8 @@ class ClashVpnService : VpnService() {
         }
         return when (intent?.action) {
             VpnServiceContract.ACTION_START, null -> {
-                // intent == null：系统 sticky 重启（进程被杀后自启）。
-                // 只要代理是开着的就恢复：TUN 开着重建 VPN，只开代理就重建端口。
+                // intent == null: system sticky restart (auto-start after the process is killed).
+                // Restore whenever the proxy is on: with TUN rebuild the VPN, with proxy-only rebuild the ports.
                 if (intent == null) {
                     if (!isVpnEnabled() && !isProxyEnabled()) {
                         Log.i(TAG, "sticky restart with the persisted switch off, not starting")
@@ -336,7 +336,7 @@ class ClashVpnService : VpnService() {
 
     override fun onRevoke() {
         Log.i(TAG, "VPN permission revoked")
-        // 授权被撤销：持久化开关同步关闭，避免 sticky 重启再拉起
+        // Authorization revoked: turn off the persisted switch in sync so a sticky restart does not start it again
         cancelPendingWork()
         setEnabled(false)
         setProxyEnabled(false)
@@ -349,12 +349,12 @@ class ClashVpnService : VpnService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // OEM ROM（MIUI/EMUI/ColorOS 等）在用户划掉 App 时会连前台服务和
-        // 进程一起杀掉，并取消 START_STICKY 的系统重启。这里显式重新拉起
-        // 自己（依赖用户授予的自启动权限），让服务在划掉后继续存活：
-        // - 进程实际被杀：重启请求由系统投递到新实例，按持久化状态恢复；
-        // - 进程未死（原生 ROM）：resumeOnly 标记让新指令跳过重建 TUN。
-        // 持久化开关为关时不复活，划掉即彻底退出。
+        // OEM ROMs (MIUI/EMUI/ColorOS, etc.) kill both the foreground service and the process when the user swipes
+        // the app away, and cancel START_STICKY's system restart. Explicitly restart ourselves here
+        // (relying on the user-granted autostart permission) so the service survives being swiped away:
+        // - Process actually killed: the restart request is delivered by the system to a new instance, which recovers from persisted state;
+        // - Process alive (stock ROMs): the resumeOnly flag makes the new command skip rebuilding TUN.
+        // Do not resurrect when the persisted switch is off; swiping away means quitting completely.
         if (isVpnEnabled() || isProxyEnabled()) {
             Log.i(TAG, "task removed while the proxy is on, restarting self")
             try {
@@ -382,8 +382,8 @@ class ClashVpnService : VpnService() {
 
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
-        // 先撤掉退避任务：executor 随后 shutdownNow，迟到的任务会抛
-        // RejectedExecutionException 并在主线程崩溃
+        // Cancel the backoff task first: the executor is shut down with shutdownNow afterwards, and a late task would throw
+        // RejectedExecutionException and crash the main thread
         cancelPendingWork()
         cleanup()
         executor.shutdownNow()
@@ -391,12 +391,12 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * App 切到别的 Profile 时只更新调度信息，不打断正在运行的 VPN。
-     * 服务没在运行时直接退出：下一次显式启动会带上新的 Profile。
+     * When the app switches to another Profile, only update scheduling info without interrupting the running VPN.
+     * Return early if the service is not running: the next explicit start carries the new Profile.
      */
     /**
-     * 切换 Profile 时只更新通知里的名字：订阅的下载、调度和应用都在 Go 核心
-     * 里（App 通过控制 socket 调 `/clash/profile`），服务不再保存调度状态。
+     * When switching profiles, only update the name in the notification: subscription download, scheduling, and applying all live in the Go core
+     * (the app calls `/clash/profile` over the control socket); the service no longer stores scheduling state.
      */
     private fun handleUpdateProfile(intent: Intent?) {
         val receiver = intent?.getResultReceiver()
@@ -415,7 +415,7 @@ class ClashVpnService : VpnService() {
         val receiver = intent?.getResultReceiver()
         applyNotificationProfile(intent)
 
-        // onTaskRemoved 自恢复：进程未被杀、TUN 还在时无需重建
+        // onTaskRemoved self-recovery: if the process was not killed and TUN is still up, no rebuild needed
         if (intent?.getBooleanExtra(VpnServiceContract.EXTRA_RESUME_ONLY, false) == true &&
             nativeTunFd > 0
         ) {
@@ -423,7 +423,7 @@ class ClashVpnService : VpnService() {
             return
         }
 
-        // 显式传入优先；sticky 重启（intent == null）时从持久化恢复
+        // Explicit argument wins; on sticky restart (intent == null) recover from persisted state
         val configDir = intent
             ?.getStringExtra(VpnServiceContract.EXTRA_CONFIG_DIR)
             ?.trim()
@@ -450,7 +450,7 @@ class ClashVpnService : VpnService() {
         }
 
         if (!isAutoRestart(intent)) {
-            // 手动启动（Dart 侧显式指令）：风暴状态归零，立即执行
+            // Manual start (explicit command from Dart): reset storm state and run immediately
             cancelPendingAutoStart()
             prefs.edit().putInt(KEY_STORM_LEVEL, 0).apply()
             executor.execute {
@@ -465,7 +465,7 @@ class ClashVpnService : VpnService() {
             return
         }
 
-        // 已有排队中的自动恢复：不重复计数，也不重排计时
+        // An auto-recovery is already queued: do not count again or reschedule the timer
         if (pendingAutoStart != null) {
             Log.i(TAG, "auto restart already scheduled, ignoring duplicate")
             return
@@ -477,7 +477,7 @@ class ClashVpnService : VpnService() {
             val task = Runnable {
                 pendingAutoStart = null
                 if (!isVpnEnabled()) {
-                    // 等待期间用户把开关关掉了
+                    // The user turned the switch off while waiting
                     Log.i(TAG, "VPN switched off while waiting out the backoff")
                     stopForegroundCompat()
                     stopSelf()
@@ -552,17 +552,17 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * 只开代理：按 config.yaml 拉起 mixed-port 等入站端口，不建立 TUN。
+     * Proxy only: opens mixed-port and other inbound ports from config.yaml without establishing TUN.
      *
-     * 没有 TUN 就没有 VpnService 的前台服务，`:vpn` 进程在后台会被系统回收，
-     * 所以这条路只适合「App 在前台、把代理指到这个端口」的用法。
+     * Without TUN there is no VpnService foreground service, and the `:vpn` process would be reclaimed in the background,
+     * so this path only suits 'app in foreground, pointing the proxy at this port' usage.
      */
     private fun handleStartProxy(intent: Intent?) {
         val receiver = intent?.getResultReceiver()
         applyNotificationProfile(intent)
 
-        // 只在「本来就没有 TUN」时才算重复请求：TUN 模式下 proxyStarted 也是
-        // true，照这个条件提前返回会让「关掉 TUN 换成只开代理」什么也不做。
+        // Only treat it as a duplicate request when there was no TUN: in TUN mode proxyStarted is also
+        // true, and returning early on that condition would make 'turn off TUN, switch to proxy-only' do nothing.
         if (nativeTunFd <= 0 && coreStarted && proxyStarted) {
             sendResult(receiver, true)
             return
@@ -576,8 +576,8 @@ class ClashVpnService : VpnService() {
         val allowList = prefs.getBoolean(KEY_ALLOW_LIST, false)
         val allowedApplications = prefs.getStringSet(KEY_ALLOWED_APPS, null)?.toList().orEmpty()
         val disallowedApplications = prefs.getStringSet(KEY_DISALLOWED_APPS, null)?.toList().orEmpty()
-        // 用户把 TUN 开关关掉时也要走到这里：先撤掉系统 VPN 接口，再重建只
-        // 监听端口的 runtime，否则 TUN 还在，代理与 VPN 的组合就不是他要的。
+        // Must also reach here when the user turns the TUN switch off: remove the system VPN interface first, then rebuild the port-only
+        // runtime; otherwise TUN remains and the proxy/VPN combination is not what was asked for.
         val leavingTun = nativeTunFd > 0
 
         executor.execute {
@@ -632,8 +632,8 @@ class ClashVpnService : VpnService() {
                     allowedApplications,
                     disallowedApplications,
                 )
-                // 只开代理时重建也必须保留入站端口，退回 startCoreOnly 会把
-                // 正在用的代理端口关掉。
+                // Rebuilding in proxy-only mode must keep inbound ports; falling back to startCoreOnly would
+                // close the proxy port in use.
                 proxyStarted -> startProxyOnly(
                     configDir,
                     allowList,
@@ -659,23 +659,23 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * 是否为系统/自恢复触发的自动重启：sticky 重启（intent == null）或
-     * `onTaskRemoved` 自拉起（EXTRA_RESUME_ONLY）。手动启动永远不带该标记。
+     * Whether this is an automatic restart triggered by the system/self-recovery: sticky restart (intent == null) or
+     * `onTaskRemoved` self-start (EXTRA_RESUME_ONLY). Manual starts never carry this flag.
      */
     private fun isAutoRestart(intent: Intent?): Boolean =
         intent == null ||
                 intent.getBooleanExtra(VpnServiceContract.EXTRA_RESUME_ONLY, false)
 
     /**
-     * 重启风暴退避：返回本次自动重启应推迟全量启动的毫秒数（0 = 立即）。
+     * Restart storm backoff: returns milliseconds to delay the full start for this automatic restart (0 = immediate).
      *
-     * 以上一次真正执行 `startCore` 的时间（由 [startCore] 落盘）为基准，
-     * 落在 [STORM_WINDOW_MS] 之内的自动重启计为风暴并升一级；首次快速
-     * 重启（level 1）不推迟，之后按 `5s * 2^(level-2)` 指数增长、封顶
-     * [BACKOFF_MAX_MS]。超过窗口说明进程活过了风暴期，计数清零。
+     * Based on the last real `startCore` time (persisted by [startCore]), automatic restarts within
+     * [STORM_WINDOW_MS] count as a storm and raise the level by one; the first rapid
+     * restart (level 1) is not delayed, later ones grow exponentially as `5s * 2^(level-2)`, capped at
+     * [BACKOFF_MAX_MS]. Exceeding the window means the process survived the storm, so the count resets.
      *
-     * 这里不写 lastStartAt——时间戳只由真正的启动写入，否则退避本身
-     * 拉开的间隔会被误判成"活了很久"，反而让风暴检测失效。
+     * Do not write lastStartAt here — only a real start writes the timestamp, otherwise the interval created by backoff itself
+     * would be mistaken for 'alive for a long time', defeating storm detection.
      */
     private fun nextBackoffDelayMs(): Long {
         val now = System.currentTimeMillis()
@@ -754,7 +754,7 @@ class ClashVpnService : VpnService() {
         disallowedApplications: List<String>,
     ): String? {
         Log.i(TAG, "startCore configDir=$configDir")
-        // 真正的启动时刻是风暴检测的基准，必须在这里落盘
+        // The real start time is the storm detection baseline and must be persisted here
         prefs.edit().putLong(KEY_LAST_START_AT, System.currentTimeMillis()).apply()
         var detachedNativeFd = -1
         return try {
@@ -814,8 +814,8 @@ class ClashVpnService : VpnService() {
         } catch (t: Throwable) {
             releaseNativeTunFd(detachedNativeFd)
             closeTunDescriptor()
-            // 建 TUN 失败（手机重启/覆盖安装后 establish() 会返回 null）时不能
-            // 留着「开关仍为开」：否则每次冷启动都重复同一条必然失败的路径。
+            // If creating TUN fails (establish() returns null after phone reboot / app update), do not
+            // leave 'switch still on': otherwise every cold start repeats the same doomed path.
             setEnabled(false)
             Log.e(TAG, "Failed to start VpnService", t)
             t.message ?: t.javaClass.simpleName
@@ -824,11 +824,11 @@ class ClashVpnService : VpnService() {
 
     private fun handleStop(intent: Intent?) {
         val receiver = intent?.getResultReceiver()
-        // 手动停止是一次干净的收场：撤掉排队中的退避启动并清风暴计数
+        // Manual stop is a clean end: cancel queued backoff starts and reset the storm count
         cancelPendingWork()
         prefs.edit().putInt(KEY_STORM_LEVEL, 0).apply()
         executor.execute {
-            // 先关持久化开关：即使随后进程被杀，sticky 重启也不会再拉起
+            // Turn off the persisted switch first: even if the process is killed afterwards, a sticky restart will not start it again
             setEnabled(false)
             setProxyEnabled(false)
             val error = cleanup()
@@ -866,10 +866,10 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * 关闭代理：撤掉 TUN 和所有入站监听（mixed 等端口不再对外监听），但内核与
-     * 控制器继续存活，VPN 开关为关时 /proxies 等 API 仍可用。三个桌面端由
-     * clashService.disableProxy() 做同一件事，Android 通过 stopTun() 走同一份
-     * Go 侧实现。
+     * Stops the proxy: removes TUN and all inbound listeners (mixed etc. no longer listen), while the core and
+     * controller keep running; APIs such as /proxies still work with the VPN switch off. All three desktops do
+     * the same via clashService.disableProxy(); Android goes through stopTun() to the same Go
+     * implementation.
      */
     private fun disableProxyOnly(
         configDir: String,
@@ -905,8 +905,8 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * 起内核（对应 startCore）：内核与控制器可用，不装 TUN，也不监听入站端口。
-     * 原生 start() 应用配置后会显式 CloseInboundListeners，所以端口不会留着。
+     * Starts the core (corresponds to startCore): core and controller usable, no TUN, no inbound ports listening.
+     * The native start() explicitly calls CloseInboundListeners after applying config, so ports do not remain open.
      */
     private fun startCoreOnly(
         configDir: String,
@@ -926,7 +926,7 @@ class ClashVpnService : VpnService() {
             proxyStarted = false
             nativeTunFd = -1
             closeTunDescriptor()
-            // 只起内核不算「代理开着」：端口没有监听，重启后不需要恢复。
+            // Starting the core alone does not mean 'proxy on': ports are not listening, so no restore after restart.
             setProxyEnabled(false)
             persistState(
                 configDir,
@@ -943,7 +943,7 @@ class ClashVpnService : VpnService() {
     }
 
     /**
-     * 只开代理（对应 startProxy）：按 config.yaml 拉起入站端口，不建 TUN。
+     * Proxy only (corresponds to startProxy): opens inbound ports from config.yaml, no TUN.
      */
     private fun startProxyOnly(
         configDir: String,
@@ -971,8 +971,8 @@ class ClashVpnService : VpnService() {
                 disallowedApplications,
                 enabled = false,
             )
-            // 只开代理也要前台服务：否则 :vpn 进程一切到后台就会被回收，
-            // 「代理开着」就变成「App 一关代理就没了」。
+            // Proxy-only also needs the foreground service: otherwise the :vpn process is reclaimed as soon as it goes background,
+            // and 'proxy on' becomes 'proxy gone as soon as the app closes'.
             try {
                 startForegroundCompat()
             } catch (t: Throwable) {
@@ -1313,7 +1313,7 @@ internal fun effectiveDisallowedApplications(
     appPackageName: String,
 ): List<String> = selected.filterNot { it == appPackageName }
 
-/// 把内核上报的每秒字节数格式化成通知里的读数。
+/// Formats the per-second byte counts reported by the core into notification readings.
 internal fun formatTrafficRate(bytesPerSecond: Long): String {
     val value = bytesPerSecond.coerceAtLeast(0L)
     if (value < 1024) return "$value B/s"

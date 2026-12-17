@@ -1,4 +1,4 @@
-# 第三方代码副本：只保留与自己维护相关的检查，其余沿用上游写法。
+# Third-party code copy: keep only checks relevant to local maintenance; follow upstream style elsewhere.
 analyzer:
   language:
     strict-casts: false

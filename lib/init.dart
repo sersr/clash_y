@@ -31,7 +31,7 @@ void initLog() {
 
 AppLifecycleListener? appExitListener;
 
-/// 退出前先摘掉窗口事件监听，避免引擎销毁时回调进已失效的 isolate。
+/// Detach window event listeners before exiting, so engine teardown does not call back into an invalidated isolate.
 void _registerExitHandler() {
   appExitListener = .new(
     onExitRequested: () async {
@@ -41,12 +41,12 @@ void _registerExitHandler() {
   );
 }
 
-/// 主窗口的运行时状态，由 main.dart 在创建窗口时写入。
+/// Runtime state of the main window, written by main.dart when creating the window.
 abstract final class AppWindow {
-  /// nativeapi 窗口事件监听 id。
+  /// nativeapi window event listener id.
   static mw.ListenerId? listenerId;
 
-  /// 移除原生窗口事件监听。
+  /// Removes the native window event listener.
   static void detachListeners() {
     final id = listenerId;
     listenerId = null;

@@ -69,8 +69,8 @@ abstract final class ClashServiceApi {
     return .transform(res.data);
   }
 
-  /// 开代理。`tun` 为 false 时只监听入站端口（mixed 等），不装 TUN，适合
-  /// 让 App 自己指向 mixed-port 的场景。
+  /// Starts the proxy. When `tun` is false, only inbound ports (mixed, etc.) listen and no TUN is installed, suitable for
+  /// letting the app point at mixed-port itself.
   static Future<ApiResp> startVpn(
     ClashProfile profile, {
     bool tun = true,
@@ -83,8 +83,8 @@ abstract final class ClashServiceApi {
     return .transform(res.data);
   }
 
-  /// 就地切换路由模式（global/rule/direct）：服务端不重启内核，只改路由策略，
-  /// 并把值记进状态文件，App 关闭期间托盘改的模式靠它留下来。
+  /// Switches the routing mode in place (global/rule/direct): the service does not restart the core, only changes the routing policy,
+  /// and records the value in the state file so a mode changed by the tray while the app is closed survives.
   static Future<ApiResp> setMode(String mode) async {
     final res = await _dio.post(_Apis.clashMode, data: {'mode': mode});
 
@@ -97,14 +97,14 @@ abstract final class ClashServiceApi {
     return .transform(res.data);
   }
 
-  /// 关代理：撤 TUN、关掉入站端口，内核与控制器继续存活（/proxies 可用）。
+  /// Stops the proxy: removes TUN, closes inbound ports, and keeps the core and controller alive (/proxies works).
   static Future<ApiResp> stopClash() async {
     final res = await _dio.post(_Apis.clashStop);
 
     return .transform(res.data);
   }
 
-  /// 停内核：撤代理后把内核整个结束，服务进程本身还在。
+  /// Stops the core: stops the proxy, then shuts down the core entirely; the service process itself stays.
   static Future<ApiResp> stopClashCore() async {
     final res = await _dio.post(_Apis.clashCoreStop);
 
@@ -137,7 +137,7 @@ abstract final class ClashServiceApi {
     }
   }
 
-  /// 内核是否在跑（start/stop 的状态）：与代理是否开着无关。
+  /// Whether the core is running (start/stop state): independent of whether the proxy is on.
   static Future<bool> isCoreRunning() async {
     try {
       final res = await _dio.get(_Apis.clashCoreStatus);
@@ -148,10 +148,10 @@ abstract final class ClashServiceApi {
     }
   }
 
-  /// 代理是否在跑（入站端口是否在监听）：一次 HTTP 查询，走
-  /// `GET /clash/status`，与 TUN 开不开无关。
+  /// Whether the proxy is running (inbound ports listening): a single HTTP query to
+  /// `GET /clash/status`, independent of TUN.
   ///
-  /// 这是 [watchStatus] 不可用时的一次性兜底；实时跟随用状态流。
+  /// One-shot fallback when [watchStatus] is unavailable; use the status stream for live updates.
   static Future<bool> isClashRunning() async {
     try {
       final res = await _RetryInterceptor._implDio.get(_Apis.clashStatus);
@@ -162,10 +162,10 @@ abstract final class ClashServiceApi {
     }
   }
 
-  /// 订阅 core 的状态流：`GET /clash/events`，每行一个 JSON 快照。
+  /// Subscribes to the core status stream: `GET /clash/events`, one JSON snapshot per line.
   ///
-  /// core 在连接建立时推一次、TUN 开合时立刻推一次、之后每 30 秒心跳一次。
-  /// 断线后按 1/2/4/8 秒退避重连，调用方只需消费事件。
+  /// The core pushes once on connect, immediately when TUN opens or closes, then a heartbeat every 30 seconds.
+  /// Reconnects with 1/2/4/8 second backoff after a disconnect; callers only consume events.
   static Stream<ClashStatus> watchStatus() async* {
     var backoff = const Duration(seconds: 1);
     while (true) {
@@ -193,7 +193,7 @@ abstract final class ClashServiceApi {
           }
         }
       } catch (_) {
-        // core 没起、被重启或连接被断开：退避后重连，状态由下一次快照补齐。
+        // Core not started, restarted, or connection dropped: reconnect after backoff; the next snapshot fills in the state.
       }
       await Future<void>.delayed(backoff);
       if (backoff < const Duration(seconds: 8)) {
@@ -205,7 +205,7 @@ abstract final class ClashServiceApi {
   static ClashStatus? _parseStatus(String line) {
     try {
       if (jsonDecode(line) case final Map<Object?, Object?> json) {
-        // 旧版服务没有 `proxy` 这一帧字段，那边的 `vpn` 就是代理状态。
+        // Old services lack the `proxy` field in the frame; there `vpn` is the proxy state.
         return ClashStatus(
           core: json['core'] == true,
           proxy: (json['proxy'] ?? json['vpn']) == true,
@@ -217,13 +217,13 @@ abstract final class ClashServiceApi {
         );
       }
     } catch (_) {
-      // 心跳或分片边界上的残行忽略即可。
+      // Ignore heartbeats or partial lines at chunk boundaries.
     }
     return null;
   }
 
-  /// 代理是否在跑。core 依据真实 TUN 回答，进程被杀或手机重启后自然是
-  /// false；探测用不带重试的 client，core 没起时不能卡 3 × 2 秒。
+  /// Whether the proxy is running. The core answers from the real state, so it is naturally
+  /// false after the process is killed or the phone reboots; probe with a non-retrying client so a stopped core does not block for 3 x 2 seconds.
   static Future<bool> isVpnActive() async {
     try {
       final res = await _RetryInterceptor._implDio.get(_Apis.clashVpnStatus);
@@ -275,9 +275,9 @@ class _RetryInterceptor extends Interceptor {
     }
   }
 
-  /// 服务刚启动时连接会被拒绝，或 Windows 命名管道尚未创建/繁忙。
+  /// Right after service start connections may be refused, or the Windows named pipe is not yet created/busy.
   ///
-  /// 此时短暂等待后重试；其他错误立即失败。
+  /// Wait briefly and retry in that case; fail immediately on other errors.
   static bool _isServiceStartingError(Object error) {
     final cause = error is DioException ? error.error : error;
     if (cause is SocketException) {
@@ -287,19 +287,19 @@ class _RetryInterceptor extends Interceptor {
           code == 111 || // ECONNREFUSED (Linux)
           code == 10061; // WSAECONNREFUSED (Windows)
     }
-    // dart_ipc 的 Windows 命名管道错误实现 IOException（例如管道尚未创建）。
+    // dart_ipc's Windows named pipe errors implement IOException (e.g. pipe not created yet).
     return cause is IOException;
   }
 }
 
-/// core 推送的一帧状态。
+/// One status frame pushed by the core.
 ///
-/// [core] 内核是否在应答；[proxy] 入站端口是否在监听，与 `/clash/status`
-/// 同源，这是「代理开着」的判据；[vpn] TUN 是否装着，与 `/clash/vpn/status`
-/// 同源。关掉 TUN 后 [proxy] 仍为 true。
+/// [core] whether the core is responding; [proxy] whether inbound ports are listening, from the same source as `/clash/status`
+/// and the criterion for 'proxy on'; [vpn] whether TUN is installed, from the same source as `/clash/vpn/status`.
+/// After turning TUN off [proxy] is still true.
 ///
-/// [mode] 是内核当前的路由模式（global/rule/direct），代理没开时为 null。
-/// 托盘改了模式会从这一列推过来，App 据此同步自己的设置。
+/// [mode] is the core's current routing mode (global/rule/direct), null when the proxy is off.
+/// Mode changes from the tray are pushed through this field, and the app syncs its own settings from it.
 class ClashStatus {
   const ClashStatus({
     required this.core,

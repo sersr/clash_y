@@ -29,7 +29,7 @@ class _SettingsState extends State<Settings> {
                 onTap: () => NavRoutes.applicationList().go(),
               ),
               const SettingDiv(),
-              // 卸载服务只有桌面端有这回事，移动端整项隐藏。
+              // Unregistering the service only exists on desktop; hide the item on mobile.
               if (defaultTargetPlatform.isDesktop) ...[
                 SettingItem(
                   label: 'Unregister service',

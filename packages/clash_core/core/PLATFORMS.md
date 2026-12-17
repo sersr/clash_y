@@ -1,26 +1,26 @@
-# 跨平台改动须知
+# Cross-Platform Change Notes
 
-这份 Go core 同时服务于五个平台，但只有两种运行形态。改代码前先确认自己改的是哪一层，否则很容易只在一个平台上验证通过。
+This Go core serves five platforms, but runs in only two modes. Before changing code, confirm which layer you are changing; otherwise it is easy to verify on only one platform.
 
-## 一、两种形态
+## 1. The Two Modes
 
-| 平台 | 谁加载 core | 入口 | 控制 API |
+| Platform | Who loads the core | Entry point | Control API |
 | --- | --- | --- | --- |
-| Android | `libclash.so`，加载在 `:vpn` 进程（`ClashVpnService`）里，Kotlin 通过 JNI 调用 | `main.go` 的 `//export` 函数 + `jni_android.go` | `serveProfileAPI` → `<configDir>/cs.sock`；路由同表，但 start/stop 由 App 负责，调用返回「the tunnel is started by the app」 |
-| iOS | device-only archive，由 PacketTunnel 链接 | 同上（无 JNI，走 C 导出） | 同上 |
-| macOS | 独立特权 daemon `clashyService`（launchd，system 域，root） | `cmd/clashService` → `runPlatformService()` | `Route()` 全量路由，`/tmp/clashy/clash_service.sock` |
-| Linux | systemd 服务，root | 同上 | 同上 |
-| Windows | Windows 服务，LocalSystem | 同上 | 命名管道 `\\.\pipe\clashy\clash_service.pipe` |
+| Android | `libclash.so`, loaded in the `:vpn` process (`ClashVpnService`); Kotlin calls it via JNI | `//export` functions in `main.go` + `jni_android.go` | `serveProfileAPI` -> `<configDir>/cs.sock`; same routes, but start/stop are owned by the app and calls return 'the tunnel is started by the app' |
+| iOS | device-only archive linked by PacketTunnel | same (no JNI, C exports) | same |
+| macOS | standalone privileged daemon `clashyService` (launchd, system domain, root) | `cmd/clashService` -> `runPlatformService()` | full `Route()` table, `/tmp/clashy/clash_service.sock` |
+| Linux | systemd service, root | same | same |
+| Windows | Windows service, LocalSystem | same | named pipe `\\.\pipe\clashy\clash_service.pipe` |
 
-一句话区分：**移动端是「App 建 TUN，core 接管 fd」，桌面是「daemon 自己建 TUN」**。前者 core 没有 root，后者有。
+In one sentence: **on mobile the app creates TUN and the core takes over the fd; on desktop the daemon creates TUN itself**. The mobile core has no root; the desktop daemon does.
 
-## 二、改一处之前要问的五个问题
+## 2. Five Questions Before Changing One Place
 
-**1. `Host` 接口是不是两边都要实现**
+**1. Does the `Host` interface need implementations on both sides?**
 
-`internal/clashservice/clashService.go` 里的 `Host` 有两个实现：`desktopHost`（daemon，全量）和 `tunnelHost`（移动端，只有 profile 那半）。往接口里加方法意味着两边都得改。
+`Host` in `internal/clashservice/clashService.go` has two implementations: `desktopHost` (daemon, full) and `tunnelHost` (mobile, only the profile half). Adding a method to the interface means changing both.
 
-如果只有一端能提供，用可选接口加类型断言，别扩 `Host`：
+If only one side can provide a capability, use an optional interface with a type assertion instead of extending `Host`:
 
 ```go
 type StartReporter interface {
@@ -30,63 +30,63 @@ type StartReporter interface {
 if reporter, ok := h.(StartReporter); ok { ... }
 ```
 
-**2. 新路由在两端都挂上了吗**
+**2. Is the new route wired up on both sides?**
 
-`Route()` 是共享路由表，桌面和隧道都经过它。但**流式接口不能走 `Route`**：它统一包 `{code,msg,data}` 并一次性写完，不支持长连接。`/clash/events` 因此在两处单独分流：
+`Route()` is the shared route table used by both desktop and tunnel. But **streaming endpoints cannot go through `Route`**: it wraps `{code,msg,data}` and writes once, so it does not support long-lived connections. `/clash/events` is therefore dispatched separately in two places:
 
-- 隧道：`ServeTunnel` 的 `handle` 里判断 `r.URL.Path == EventsPath`
-- 桌面：`handleHTTP` 里同样判断
+- Tunnel: check `r.URL.Path == EventsPath` in `ServeTunnel`'s `handle`
+- Desktop: the same check in `handleHTTP`
 
-新增流式端点时这两处都要加，漏一个就会在该平台返回 404 —— macOS 上 `isRunning` 延迟就是这个原因，查了很久。
+Add both when introducing a streaming endpoint; missing one returns 404 on that platform — this was the cause of delayed `isRunning` on macOS and took a long time to find.
 
-**3. 状态是不是真的**
+**3. Is the status real?**
 
-`Status() (started, vpn bool)` 必须是真实状态：
+`Status() (started, vpn bool)` must return real state:
 
-- `tunnelHost`：`vpn := h.vpnActive != nil && h.vpnActive()`
-- `desktopHost`：`core.status()` → `(proxyActive, runtimeVPN)`
+- `tunnelHost`: `vpn := h.vpnActive != nil && h.vpnActive()`
+- `desktopHost`: `core.status()` -> `(proxyActive, runtimeVPN)`
 
-绝对不能硬编码 `true`。曾经的实现恒返回 `true,true`，导致「关代理但保留内核」时 App 仍显示 VPN 开着，首页还会转圈。
+Never hardcode `true`. An earlier implementation always returned `true,true`, so with 'proxy off, core kept' the app still showed VPN as on and the home page kept spinning.
 
-**4. 这个能力所有平台都有吗**
+**4. Does every platform have this capability?**
 
-| 能力 | Android | iOS | 桌面 |
+| Capability | Android | iOS | Desktop |
 | --- | --- | --- | --- |
-| `establish()` 拿 fd | 有（VpnService） | 用 socketpair | 无 |
-| `protect(fd)` | 有，必须调，否则回环 | 不适用 | 不适用 |
-| 自己建 TUN | 否（`cmfa` tag 让 sing-tun 接管 fd） | 否 | 是 |
-| 前台通知 / 流量展示 | 有 | 无 | 菜单栏 |
+| `establish()` to get an fd | yes (VpnService) | uses socketpair | no |
+| `protect(fd)` | yes, required or traffic loops | n/a | n/a |
+| Creates TUN itself | no (`cmfa` tag makes sing-tun adopt the fd) | no | yes |
+| Foreground notification / traffic display | yes | no | menu bar |
 
-共享代码里不要假设 fd 存在，也不要假设 `protect` 可用。`traffic.go` 这类"看起来很通用"的文件，实际只有 Android 有消费者。
+Shared code must not assume an fd exists or that `protect` is available. Files that look generic, like `traffic.go`, actually only have Android consumers.
 
-**5. IPC 路径和长度**
+**5. IPC paths and length**
 
-`SocketPath()` 处理了两件事：Windows 走命名管道，Darwin 的 `sun_path` 只有 100 字节（iOS App Group 前缀很长时会往上挪一级）。新增 socket 时复用这个函数，别自己拼路径。
+`SocketPath()` handles two things: named pipes on Windows, and Darwin's 100-byte `sun_path` limit (moves up one level when the iOS App Group prefix is very long). Reuse this function when adding sockets; do not build paths by hand.
 
-## 三、平台专属文件
+## 3. Platform-Specific Files
 
-| 文件 | 标签 | 作用 |
+| File | Tag | Purpose |
 | --- | --- | --- |
-| `jni_android.go` / `jni_android.c` | `android` | JNI 桥：start / prepare / startTun / stop / stopTun / 流量回调 |
-| `internal/clashservice/clashService_darwin.go` | `darwin` | launchd 入口、SIGTERM |
-| `internal/clashservice/clashService_linux.go` | `linux` | systemd 入口 |
-| `internal/clashservice/clashService_windows.go` | `windows` | Windows 服务入口 |
-| `internal/clashservice/clashService_unix.go` | `darwin \|\| linux` | Unix socket 监听 |
-| `internal/clashservice/peercred_darwin.go` | `darwin` | 对端 UID 校验（`LOCAL_PEERCRED`） |
-| `internal/clashservice/peercred_linux.go` | `linux` | 对端 UID 校验（`SO_PEERCRED`） |
-| `main.go`、`traffic.go`、`clashService.go` | 无标签 | 共享；`main.go` 里仍有 iOS/Android 的运行时分支，改前先 grep 注释 |
+| `jni_android.go` / `jni_android.c` | `android` | JNI bridge: start / prepare / startTun / stop / stopTun / traffic callback |
+| `internal/clashservice/clashService_darwin.go` | `darwin` | launchd entry point, SIGTERM |
+| `internal/clashservice/clashService_linux.go` | `linux` | systemd entry point |
+| `internal/clashservice/clashService_windows.go` | `windows` | Windows service entry point |
+| `internal/clashservice/clashService_unix.go` | `darwin \|\| linux` | Unix socket listener |
+| `internal/clashservice/peercred_darwin.go` | `darwin` | Peer UID check (`LOCAL_PEERCRED`) |
+| `internal/clashservice/peercred_linux.go` | `linux` | Peer UID check (`SO_PEERCRED`) |
+| `main.go`, `traffic.go`, `clashService.go` | no tag | Shared; `main.go` still has iOS/Android runtime branches, grep comments before changing |
 
-## 四、构建与缓存
+## 4. Builds and Caches
 
-| 目标 | 由谁构建 | 产物 |
+| Target | Built by | Output |
 | --- | --- | --- |
-| Android `.so` | `packages/clash_core/hook` → `lib/build_clash.dart` | `c-shared`，tags `with_gvisor,cmfa`，CC 为 NDK clang `--target=aarch64-linux-android<api>` |
-| iOS | 不在本仓库构建 | device-only archive，PacketTunnel 链接 |
-| 桌面 daemon | `packages/clash_service/hook` → `bin/clashyService` | DataAsset 打包进 App，安装时复制到 `/Library/Application Support/Clashy/bin/`（macOS） |
+| Android `.so` | `packages/clash_core/hook` -> `lib/build_clash.dart` | `c-shared`, tags `with_gvisor,cmfa`, CC is NDK clang `--target=aarch64-linux-android<api>` |
+| iOS | not built in this repository | device-only archive linked by PacketTunnel |
+| Desktop daemon | `packages/clash_service/hook` -> `bin/clashyService` | DataAsset bundled into the app, copied to `/Library/Application Support/Clashy/bin/` on install (macOS) |
 
-**改了 Go 一定要 `flutter clean`**。hook 的依赖判定不认内容变化，会复用上一次编译的二进制。表现是：源码明明改了，装到设备/桌面行为没变，日志也对不上。
+**Always run `flutter clean` after changing Go code.** The hook's dependency check does not notice content changes and reuses the previously compiled binary. The symptom: the source clearly changed, but behavior on device/desktop is unchanged and logs do not match.
 
-本地快速校验（不需要 Flutter）：
+Quick local check (no Flutter needed):
 
 ```sh
 cd packages/clash_core/core
@@ -95,32 +95,32 @@ go build -buildmode=c-shared -tags with_gvisor -o /tmp/libclash_check.dylib .
 go test ./internal/clashservice/
 ```
 
-## 五、验证矩阵
+## 5. Verification Matrix
 
-| 平台 | 怎么验 |
+| Platform | How to verify |
 | --- | --- |
-| Android | `adb install -r`（保留数据），`adb logcat -s ClashVpnService:* flutter:*`，`adb shell ip -o link \| grep tun0` |
-| macOS | 重启 App 让 daemon 重装，`curl --unix-socket /tmp/clashy/clash_service.sock http://localhost/clash/status`，`ifconfig \| grep utun` |
-| Linux | `systemctl restart clashyService`，同样的 curl |
-| Windows | `sc query`，管道用 `\\.\pipe\clashy\clash_service.pipe` |
+| Android | `adb install -r` (keeps data), `adb logcat -s ClashVpnService:* flutter:*`, `adb shell ip -o link \| grep tun0` |
+| macOS | Restart the app to reinstall the daemon, `curl --unix-socket /tmp/clashy/clash_service.sock http://localhost/clash/status`, `ifconfig \| grep utun` |
+| Linux | `systemctl restart clashyService`, same curl |
+| Windows | `sc query`, pipe at `\\.\pipe\clashy\clash_service.pipe` |
 
-流式接口要单独确认：`curl -N` 能持续收到行，而不只是第一帧。
+Streaming endpoints need a separate check: `curl -N` keeps receiving lines, not just the first frame.
 
-## 六、已知坑
+## 6. Known Pitfalls
 
-1. **hook 缓存**：见上，`flutter clean` 是唯一可靠手段。
-2. **R8 混淆**：Dart 通过 JNI 按名字解析的 Kotlin 类（pigeon 的 `VpnApiRegistrar`、`FlutterError`，以及插件入口 `ClashServiceAndroidPlugin`），必须在 `android/app/proguard-rules.pro` 里 keep。被混淆后 JNI 找不到类，代码通常静默降级，很难发现。
-3. **Android 的进程边界**：Go 和 Kotlin 同在 `:vpn` 进程，所以 Kotlin 可以直接 JNI 调 Go；但 Flutter 在 main 进程，跨进程只能靠 Binder（`ResultReceiver`）或 cs.sock。别想当然地传对象。
-4. **cs.sock 存在 ≠ VPN 开着**：关代理后内核和 socket 都还在。判断 TUN 状态只能看 `Status().vpn`。
-5. **daemon 是 root，App 不是**：daemon 里能做的不代表 App 层能直接做，权限相关的逻辑留在 daemon。
-6. **daemon 升级要动版本号**：`serviceVersion`（Go 常量）和 `packages/server/lib/server.dart` 的 `version` 共同决定 App 是否重装 daemon。只改 Go 行为不改版本，线上跑的还是旧二进制。两者一起 +1。
+1. **Hook cache**: see above; `flutter clean` is the only reliable remedy.
+2. **R8 obfuscation**: Kotlin classes resolved by name through JNI from Dart (pigeon's `VpnApiRegistrar`, `FlutterError`, and the plugin entry `ClashServiceAndroidPlugin`) must be kept in `android/app/proguard-rules.pro`. When obfuscated, JNI cannot find the class and code usually degrades silently, making it hard to spot.
+3. **Android process boundary**: Go and Kotlin share the `:vpn` process, so Kotlin can call Go via JNI directly; but Flutter is in the main process, and cross-process communication can only use Binder (`ResultReceiver`) or cs.sock. Do not assume you can pass objects.
+4. **cs.sock exists != VPN on**: after stopping the proxy the core and socket remain. TUN state can only be judged from `Status().vpn`.
+5. **The daemon is root, the app is not**: what the daemon can do does not mean the app layer can; keep permission-related logic in the daemon.
+6. **Daemon upgrades need a version bump**: `serviceVersion` (Go constant) and `version` in `packages/server/lib/server.dart` together decide whether the app reinstalls the daemon. Changing Go behavior without bumping the version leaves the old binary running in production. Bump both together.
 
-## 七、提交前 checklist
+## 7. Pre-Commit Checklist
 
-- [ ] 改动的文件有没有 build tag？在另外几个平台上编译过吗（至少 `go vet` 全平台交叉编译一次）
-- [ ] `Host` 的两个实现都照顾到了吗
-- [ ] 新路由在 `handleHTTP`（桌面）和 `ServeTunnel`（隧道）都挂了吗；流式接口是否绕开了 `Route` 信封
-- [ ] `Status()` 返回的是真实状态，没有常量短路
-- [ ] Android 的 `protect`、fd 生命周期没有泄漏（`stopTun` 要显式关 fd）
-- [ ] 改了 Go：`flutter clean` + 重新打包；Android 用 `adb install -r`；桌面确认 daemon 版本号已提升
-- [ ] 至少在一个移动端 + 一个桌面端实测，而不是只看单测
+- [ ] Do changed files have build tags? Have they been compiled on the other platforms (at least one cross-platform `go vet`)?
+- [ ] Are both `Host` implementations handled?
+- [ ] Is the new route mounted in both `handleHTTP` (desktop) and `ServeTunnel` (tunnel)? Do streaming endpoints bypass the `Route` envelope?
+- [ ] Does `Status()` return real state without constant short-circuits?
+- [ ] Are Android's `protect` and fd lifetime leak-free (`stopTun` must explicitly close the fd)?
+- [ ] Changed Go: `flutter clean` + rebuild; use `adb install -r` on Android; confirm the daemon version was bumped on desktop
+- [ ] Test on at least one mobile and one desktop platform, not just unit tests

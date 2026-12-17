@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * 开机与覆盖安装后把「上次开着的代理」恢复回来。
+ * Restores the 'previously running proxy' after boot and app updates.
  *
- * 广播本身不做事，全部状态判断都在 [ClashVpnService.resumeAfterBoot] 里，
- * 免得两处各写一份判据。
+ * The broadcast itself does nothing; all state decisions live in [ClashVpnService.resumeAfterBoot],
+ * so the criteria are not duplicated in two places.
  */
 class BootReceiver : BroadcastReceiver() {
 

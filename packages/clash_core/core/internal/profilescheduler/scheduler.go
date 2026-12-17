@@ -127,8 +127,8 @@ func (s *Scheduler) refresh() {
 		return
 	}
 
-	// 下载与「记录这次尝试」都收在 profilerefresh 里：桌面守护进程、移动端
-	// tunnel 和 profile API 走的都是同一个函数，失败也照样推进 lastUpdate。
+	// Downloading and 'recording the attempt' both live in profilerefresh: the desktop daemon, mobile
+	// tunnel, and profile API all call the same function, and lastUpdate advances even on failure.
 	refreshErr := profilerefresh.RefreshAndRecord(s.dir, schedule)
 	if refreshErr != nil {
 		s.logf("scheduled profile refresh failed: %v", refreshErr)

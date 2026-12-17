@@ -77,9 +77,9 @@ internal object VpnCommands {
     }
 
     /**
-     * 只开代理：按 config.yaml 拉起入站端口，不建立 VpnService 的 TUN。
+     * Proxy only: opens inbound ports from config.yaml without establishing a VpnService TUN.
      *
-     * 不走 VPN 授权，也就不需要 Activity；端口开着，客户端自己把代理指过来。
+     * Requires no VPN consent or Activity; with ports open, clients point their proxy here themselves.
      */
     fun startProxy(
         context: Context,

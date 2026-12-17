@@ -38,8 +38,8 @@ enum SettingsHive<T> with StorageEnum<T> {
       case .ipv6:
         return .base(true);
       case .logLevel:
-        // 默认 error：debug/info 级别下单次启动能刷上万条 logcat，写入是同步
-        // IPC，会把「打开代理」拖慢好几秒。
+        // Defaults to error: debug/info can emit tens of thousands of logcat lines per launch, and writes are synchronous
+        // IPC, slowing proxy startup by several seconds.
         return .new(ClashLogLevel.fromJson, ClashLogLevel.error);
       case .tunEnabled:
         return .base(true);

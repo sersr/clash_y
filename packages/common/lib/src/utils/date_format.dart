@@ -101,7 +101,7 @@ String formatDuration(Duration duration) {
   return buffer.toString();
 }
 
-/// 如果以`.0`结尾，就去掉
+/// Drops a trailing `.0`
 String formatProgress(num value) {
   return formatDProgress(value);
 }

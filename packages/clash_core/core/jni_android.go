@@ -36,8 +36,8 @@ var (
 	androidProtectorEnabled bool
 	androidProtectorOnce    sync.Once
 	androidCoreLogOnce      sync.Once
-	// coreLogEnabled 只在 debug 构建打开：release 里把内核日志镜像到 logcat
-	// 只是白费同步 IPC，日志量大时还会拖慢启动。
+	// coreLogEnabled is enabled only in debug builds: mirroring core logs to logcat in release
+	// wastes synchronous IPC and slows startup when logs are verbose.
 	coreLogEnabled atomic.Bool
 )
 
@@ -112,8 +112,8 @@ func jniError(env *C.JNIEnv, message string) C.jstring {
 	return jniStringResult(env, C.CString(message))
 }
 
-// ClashCore.start 起内核但不开代理：控制器 API 可用，入站端口不监听、TUN 不装。
-// 开代理（只开端口或连 TUN）走 startProxy/startTun。
+// ClashCore.start starts the core without the proxy: controller API works, inbound ports do not listen, no TUN.
+// Starting the proxy (ports only or with TUN) goes through startProxy/startTun.
 //
 //export Java_io_aote_vpnService_ClashCore_start
 func Java_io_aote_vpnService_ClashCore_start(env *C.JNIEnv, thiz C.jobject, configDir C.jstring) C.jstring {
@@ -130,8 +130,8 @@ func Java_io_aote_vpnService_ClashCore_start(env *C.JNIEnv, thiz C.jobject, conf
 	return jniStringResult(env, start(cConfigDir))
 }
 
-// ClashCore.startProxy 只开代理：按 config.yaml 拉起 mixed-port 等入站端口，
-// 不建立 VpnService 的 TUN。客户端要自己把代理指到这个端口。
+// ClashCore.startProxy starts the proxy only: opens mixed-port and other inbound ports from config.yaml,
+// without establishing the VpnService TUN. Clients must point their proxy at this port themselves.
 //
 //export Java_io_aote_vpnService_ClashCore_startProxy
 func Java_io_aote_vpnService_ClashCore_startProxy(env *C.JNIEnv, thiz C.jobject, configDir C.jstring) C.jstring {
@@ -198,12 +198,12 @@ func Java_io_aote_vpnService_ClashCore_stop(env *C.JNIEnv, thiz C.jobject) C.jst
 	return jniStringResult(env, stop())
 }
 
-// stopTun closes the proxy (TUN + 入站监听) but keeps the core and its
-// controller API alive, matching the desktop "关闭代理" semantics.
+// stopTun closes the proxy (TUN + inbound listeners) but keeps the core and its
+// controller API alive, matching the desktop 'stop proxy' semantics.
 //
 //export Java_io_aote_vpnService_ClashCore_stopTun
 func Java_io_aote_vpnService_ClashCore_stopTun(env *C.JNIEnv, thiz C.jobject) C.jstring {
-	// protector 不清：内核还在跑（关闭代理后仍要能出网拉订阅、健康检查）。
+	// Do not clear protector: the core is still running (it must still reach the network for subscriptions and health checks).
 	return jniStringResult(env, stopTun())
 }
 

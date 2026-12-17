@@ -87,7 +87,7 @@ abstract final class AndroidVpnService {
 
   /// Starts mihomo as a plain proxy: inbound ports listen, no VPN interface.
   ///
-  /// This is 「只开代理」: the core applies `config.yaml` so `mixed-port` (and the
+  /// This is 'proxy only': the core applies `config.yaml` so `mixed-port` (and the
   /// other inbound listeners) come up, while no TUN is established. Callers have
   /// to point their client at that port themselves. No VPN consent is involved.
   static Future<bool> startProxy(

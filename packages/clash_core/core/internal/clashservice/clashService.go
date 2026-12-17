@@ -272,13 +272,13 @@ func clashRuntimeInfo() map[string]string {
 
 // ------------------------------------------------------------- API handlers
 
-// startProfile 是「开代理」：入站端口（mixed 等）一律监听，tunEnabled 决定
-// 是否在此基础上再建 TUN。关掉 TUN 时 App 可以手动指向 mixed-port，代理照常
-// 生效，只是系统流量不被接管。
+// startProfile is 'start proxy': inbound ports (mixed, etc.) always listen; tunEnabled decides
+// whether to also create TUN on top. With TUN off the app can point at mixed-port manually and the proxy still
+// works, only without taking over system traffic.
 func startProfile(data any, tunEnabled bool) *Response {
 	profile := parseProfile(data)
 	if profile == nil || profile.ConfigDir == "" {
-		// 托盘没有 profile 数据，只能用上一次持久化的那份来开代理。
+		// The tray has no profile data, so it can only start the proxy with the last persisted profile.
 		profile = core.apiProfileSnapshot()
 	}
 	if profile == nil || profile.ConfigDir == "" {
@@ -308,8 +308,8 @@ func (c *coreRuntime) applyRefreshedConfig(dir string) error {
 	var restartErr error
 	if restart {
 		restartErr = c.restartLocked(dir, tunEnabled)
-		// 新配置里带着 mixed-port/tun，重放会把代理「顺手打开」；代理本来是
-		// 关着的（stop 之后），重放完要再关回去，保持 stop 的语义。
+		// The new config carries mixed-port/tun, so replaying it would 'incidentally start' the proxy; if the proxy was
+		// off (after stop), turn it off again after replaying to preserve stop's semantics.
 		if restartErr == nil && !proxyActive {
 			restartErr = c.disableProxyLocked()
 		}
@@ -345,8 +345,8 @@ func (c *coreRuntime) applyRefreshedConfig(dir string) error {
 	return restartErr
 }
 
-// setMode 处理 POST /clash/mode：托盘点 Global/Rule/Direct 走这里，改完立刻
-// 通过状态流推给 App，避免 App 下次 reload 用旧设置把它冲掉。
+// setMode handles POST /clash/mode: the tray's Global/Rule/Direct clicks come here; once changed it is
+// pushed to the app over the status stream so the app's next reload does not override it with an old setting.
 func setMode(data any) *Response {
 	fields, ok := data.(map[string]any)
 	if !ok {
@@ -386,8 +386,8 @@ func reloadConfig() *Response {
 	return OK(nil)
 }
 
-// stopProxy 是「关代理」：撤掉 TUN 与所有入站监听，内核和控制器保持运行，
-// /proxies、/configs 等 API 继续可用，之后 startVpn 能直接重新监听端口。
+// stopProxy is 'stop proxy': remove TUN and all inbound listeners while the core and controller keep running;
+// APIs like /proxies and /configs stay available, and startVpn can listen on ports again directly.
 func stopProxy() *Response {
 	if err := core.disableProxy(); err != nil {
 		return Error(err.Error())
@@ -395,8 +395,8 @@ func stopProxy() *Response {
 	return OK(nil)
 }
 
-// stopClash 是「停内核」：先撤代理（TUN + 入站监听），再真正结束内核、
-// 释放 profile 与刷新定时器。服务进程本身仍在，下次 startCore 还能再起。
+// stopClash is 'stop core': stop the proxy first (TUN + inbound listeners), then actually shut down the core and
+// release the profile and refresh timer. The service process stays, so startCore can start it again later.
 func stopClash() *Response {
 	if err := core.disableProxy(); err != nil {
 		return Error(err.Error())
@@ -410,8 +410,8 @@ func stopClash() *Response {
 	return OK(nil)
 }
 
-// startCoreProfile 是「起内核」：内核与控制器就绪（/proxies 可用），但不监听
-// 入站端口，也不装 TUN。开代理交给 startVpn。
+// startCoreProfile is 'start core': core and controller ready (/proxies works), but inbound ports are not
+// listening and TUN is not installed. Starting the proxy is left to startVpn.
 func startCoreProfile(data any) *Response {
 	profile := parseProfile(data)
 	if profile == nil || profile.ConfigDir == "" {
@@ -542,18 +542,18 @@ type coreRuntime struct {
 
 	// Observed runtime state, changed only by native start/stop operations.
 	started bool
-	// proxyActive 表示入站监听（mixed 等）是否在跑。started 只说明内核与控制器
-	// 是否胜任；关闭代理后 proxyActive=false 而 started 仍为 true，/proxies 等
-	// 控制器 API 继续可用。
+	// proxyActive means inbound listeners (mixed, etc.) are running. started only says the core and controller
+	// are capable; after stopping the proxy proxyActive=false while started stays true, and /proxies and other
+	// controller APIs remain available.
 	proxyActive bool
-	// runtimeVPN 表示 TUN 是否装着。proxyActive 只说明入站端口在监听：TUN 关掉
-	// 之后 proxyActive=true、runtimeVPN=false，App 照样能连 mixed-port。
+	// runtimeVPN means TUN is installed. proxyActive only says inbound ports are listening: after TUN is turned
+	// off proxyActive=true and runtimeVPN=false, and the app can still connect to mixed-port.
 	runtimeVPN bool
 	configDir  string
 	profile    *clashProfile
-	// scheduler 是订阅刷新的定时器：桌面端和 mobile tunnel 共用
-	// internal/profilescheduler 这一套实现，只是桌面端把 dir 跟着 profile 换、
-	// 并把 settle 换成长一些的 DesktopSettleDelay。
+	// scheduler is the subscription refresh timer: desktop and mobile tunnel share the same
+	// internal/profilescheduler implementation, except desktop switches dir with the profile
+	// and uses the longer DesktopSettleDelay for settle.
 	scheduler    *profilescheduler.Scheduler
 	schedulerDir string
 	tunInterface string
@@ -561,8 +561,8 @@ type coreRuntime struct {
 	// Desired state, hydrated from disk and changed only by API commits.
 	apiProfile *clashProfile
 	desiredTun bool
-	// apiMode 是持久化的路由模式，优先于 config.yaml 里的 mode：内核每次起来
-	// 之后都按它纠正一次。
+	// apiMode is the persisted routing mode, taking precedence over mode in config.yaml: every time the core
+	// starts it is corrected to this value.
 	apiMode string
 
 	recovering bool
@@ -611,15 +611,15 @@ func (c *coreRuntime) initialize() {
 	c.restorePersisted()
 }
 
-// isStarted 报告内核是否在跑（started 只说明内核胜任，不代表代理开着）。
+// isStarted reports whether the core is running (started only says the core is capable, not that the proxy is on).
 func (c *coreRuntime) isStarted() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.started
 }
 
-// status 报告「代理是否在跑」与「TUN 是否装着」。两者可以不同：TUN 关掉、只留
-// 入站端口时只有 proxyActive。
+// status reports 'proxy running' and 'TUN installed'. They can differ: with TUN off and only
+// inbound ports left, only proxyActive is true.
 func (c *coreRuntime) status() (proxy bool, vpn bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -638,8 +638,8 @@ func (c *coreRuntime) desiredTunEnabled() bool {
 	return c.desiredTun
 }
 
-// modeName 报告内核正在跑的路由模式。mode 是 mihomo 的运行时状态，托盘直接改
-// 它（POST /clash/mode）时这里立刻可见，App 靠状态流把它同步回自己的设置。
+// modeName reports the routing mode the core is running. mode is mihomo runtime state; when the tray changes
+// it directly (POST /clash/mode) it is visible here immediately, and the app syncs it back to its settings via the status stream.
 func (c *coreRuntime) modeName() string {
 	c.mu.Lock()
 	started := c.started
@@ -650,7 +650,7 @@ func (c *coreRuntime) modeName() string {
 	return tunnel.Mode().String()
 }
 
-// applyAPIModeLocked 把持久化的模式应用到刚起来的内核上。The caller holds mu.
+// applyAPIModeLocked applies the persisted mode to a freshly started core. The caller holds mu.
 func (c *coreRuntime) applyAPIModeLocked() {
 	if c.apiMode == "" || tunnel.Mode().String() == c.apiMode {
 		return
@@ -661,8 +661,8 @@ func (c *coreRuntime) applyAPIModeLocked() {
 	}
 }
 
-// setMode 就地改运行中的模式：只动路由策略，不重启内核、不碰 config.yaml。
-// 落盘由 App 负责——它收到状态流后会把新值写进自己的设置并重写 config.yaml。
+// setMode changes the running mode in place: only routing policy, no core restart, no config.yaml write.
+// Persisting is the app's job — after receiving the status stream it writes the new value into its settings and rewrites config.yaml.
 func (c *coreRuntime) setMode(name string) error {
 	mode, ok := tunnel.ModeMapping[strings.ToLower(name)]
 	if !ok {
@@ -670,14 +670,14 @@ func (c *coreRuntime) setMode(name string) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// 内核没起也照样记下：App 可能在建连之前就改了模式，等内核起来时
-	// runLocked 会按它纠正。记不住就等于把这个选择丢了。
+	// Record it even when the core is not running: the app may change the mode before connecting, and
+	// runLocked will correct for it when the core starts. Failing to remember it would lose the choice.
 	c.apiMode = mode.String()
 	if c.started {
 		tunnel.SetMode(mode)
 	}
 	if err := c.persistStateLocked(); err != nil {
-		// 模式已经生效；写盘失败只影响下次起内核时的对齐。
+		// The mode is in effect; a disk write failure only affects alignment at the next core start.
 		logf("save Clash mode failed: %v", err)
 	}
 	return nil
@@ -724,8 +724,8 @@ func (c *coreRuntime) updateProfile(profile *clashProfile) {
 	c.replaceProfileLocked(profile)
 }
 
-// disableProxy 关闭 TUN 与所有入站监听，但保留内核和控制器：stop 的语义是
-// 「代理关了」，不是「core 停了」，停止后 /proxies 等 API 仍然可用。
+// disableProxy turns off TUN and all inbound listeners but keeps the core and controller: stop means
+// 'proxy off', not 'core stopped', so /proxies and other APIs remain available afterwards.
 func (c *coreRuntime) disableProxy() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -752,8 +752,8 @@ func (c *coreRuntime) reload() error {
 	if !c.started || c.configDir == "" {
 		return errors.New("Clash core is not running")
 	}
-	// 代理关着时没有需要重放的东西：重放配置会把入站端口重新打开，
-	// 与「关闭代理后端口不监听」的语义冲突。
+	// With the proxy off there is nothing to replay: replaying config would reopen inbound ports,
+	// conflicting with the semantics of 'ports not listening after stopping the proxy'.
 	if !c.proxyActive {
 		return nil
 	}
@@ -768,7 +768,7 @@ func (c *coreRuntime) reload() error {
 
 // stop stops the runtime without touching the persisted desired state. The
 // stop endpoint separately clears it after a successful stop.
-// stop 结束内核并丢掉 profile / 刷新定时器；服务进程与控制器随之关闭。
+// stop shuts down the core and drops the profile / refresh timer; the service process and controller end too.
 func (c *coreRuntime) stop() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -800,8 +800,8 @@ func (c *coreRuntime) replaceProfileLocked(profile *clashProfile) {
 // and the scheduler read, so GET /clash/schedule answers the same on desktop as
 // in a tunnel process.
 //
-// 只有 profile 变化时才写一次：之后 lastUpdate 由 scheduler 在真正下载后自己
-// 更新。写入时保留文件里更新的那条记录，避免把「刚刷过」的订阅当成过期。
+// Only write when the profile changes: afterwards lastUpdate is updated by the scheduler after an actual download.
+// When writing, keep the newer record in the file so a just-refreshed subscription is not treated as stale.
 func (c *coreRuntime) mirrorScheduleLocked() {
 	if c.profile == nil || c.profile.ConfigDir == "" {
 		return
@@ -849,8 +849,8 @@ func (c *coreRuntime) closeSchedulerLocked() {
 	if c.scheduler == nil {
 		return
 	}
-	// Close 而不是 Stop：Stop 会等循环退出，而循环里的 apply 回调要拿 c.mu，
-	// 这里正持着锁。
+	// Close rather than Stop: Stop waits for the loop to exit, while the apply callback in the loop takes c.mu,
+	// which is held here.
 	c.scheduler.Close()
 	c.scheduler = nil
 	c.schedulerDir = ""
@@ -883,8 +883,8 @@ func (c *coreRuntime) runLocked(configDir string, tunEnabled bool) error {
 		return err
 	}
 
-	// config.yaml 里的 mode 可能是 App 上次写下的旧值；托盘改过的那份存在
-	// state 文件里，重启/起内核之后以它为准。
+	// mode in config.yaml may be a stale value written by the app last time; the tray-changed one is stored in the
+	// state file and takes precedence after restart/core start.
 	c.applyAPIModeLocked()
 
 	switch {
@@ -914,8 +914,8 @@ func (c *coreRuntime) stopLocked() error {
 	if !c.started {
 		c.configDir = ""
 		c.runtimeVPN = false
-		// 停下之后把堆里的空闲页还给系统：这个进程长期驻留，Go 默认只是把页
-		// 留着复用，macOS 上看起来就是「关掉 VPN 了内存还不降」。
+		// Hand idle heap pages back to the OS after stopping: this process is long-lived and Go by default keeps pages
+		// for reuse, which on macOS looks like 'memory does not drop after turning VPN off'.
 		debug.FreeOSMemory()
 	}
 	return err
@@ -978,8 +978,8 @@ func setHomeDir(configDir string) error {
 	return nil
 }
 
-// startEngine applies configDir/config.yaml: ApplyConfig 打开 mixed 等入站端口并
-// 起控制器。tunEnabled 时再建 TUN 接管系统流量，否则只是「端口可用的代理」。
+// startEngine applies configDir/config.yaml: ApplyConfig opens mixed and other inbound ports and
+// starts the controller. With tunEnabled it also creates TUN to take over system traffic, otherwise it is just a ports proxy.
 // ensureConfigFile rejects a config.yaml that is a symlink or not a regular file:
 // the daemon runs privileged, so the path it follows must be the real file inside
 // the configuration directory.
@@ -1053,24 +1053,24 @@ func stopEngine() error {
 	}
 	tunnel.OnSuspend()
 	if engine.started {
-		// 只关 TUN 会把这一轮配置的规则、代理和 inbound listener 全留在内存里：
-		// 实测 reload 一次堆就多出约 100MB 且不再回收。Shutdown 会关掉 listener、
-		// 清 resolver/tproxy，下一次 ApplyConfig 再整体重建。
+		// Turning off only TUN leaves this round's rules, proxies, and inbound listeners in memory:
+		// measured, one reload adds about 100MB to the heap and never reclaims it. Shutdown closes listeners and
+		// clears resolver/tproxy; the next ApplyConfig rebuilds everything.
 		executor.Shutdown()
 	}
-	// mihomo 的 Shutdown 只关 TUN（listener.Cleanup 只 close 了 tun listener），
-	// 它的 CLI 靠进程退出收掉 inbound。桌面服务和移动端 app 都是常驻进程，
-	// 不显式关闭的话 mixed 端口在 stop() 之后仍在 listen。
+	// mihomo's Shutdown only closes TUN (listener.Cleanup only closes the tun listener);
+	// its CLI relies on process exit to close inbounds. Both the desktop service and mobile app are long-lived processes,
+	// and without explicitly closing, the mixed port keeps listening after stop().
 	CloseInboundListeners()
 	engine.started = false
 	return nil
 }
 
-// CloseInboundListeners 关掉 executor.Shutdown() 之后仍然存活的入站监听：
-// mixed/http/socks/redir/tproxy/ss/vmess/tuic，以及 config 里 `listeners:` 那批。
-// 用各 ReCreate* 的「0 端口 / 空配置」入口关闭，这样不必改 mihomo 子模块。
-// 桌面服务（clashService）和移动端 C API（libclash 的 stop）共用这一份，
-// 三端行为保持一致。
+// CloseInboundListeners closes inbound listeners that survive executor.Shutdown():
+// mixed/http/socks/redir/tproxy/ss/vmess/tuic, plus the `listeners:` entries in config.
+// Close them via each ReCreate*'s 'port 0 / empty config' entry so the mihomo submodule need not change.
+// Shared by the desktop service (clashService) and the mobile C API (libclash stop),
+// keeping behavior consistent on all three platforms.
 func CloseInboundListeners() {
 	mihomoListener.ReCreateMixed(0, tunnel.Tunnel)
 	mihomoListener.ReCreateHTTP(0, tunnel.Tunnel)
@@ -1080,10 +1080,10 @@ func CloseInboundListeners() {
 	mihomoListener.ReCreateShadowSocks("", tunnel.Tunnel)
 	mihomoListener.ReCreateVmess("", tunnel.Tunnel)
 	mihomoListener.ReCreateTuic(LC.TuicServer{}, tunnel.Tunnel)
-	// 空映射 + dropOld 会把 `listeners:` 注册的 inbound 全部 Close 掉。
+	// An empty map + dropOld closes every inbound registered under `listeners:`.
 	mihomoListener.PatchInboundListeners(nil, tunnel.Tunnel, true)
-	// DNS 服务（config 里的 dns.listen）同样挂在执行器之外，Shutdown 不会关它；
-	// 传空地址会把已建的 TCP/UDP DNS 监听一起 Shutdown。
+	// The DNS service (dns.listen in config) also lives outside the executor and Shutdown does not close it;
+	// passing an empty address shuts down the existing TCP/UDP DNS listeners too.
 	mihomoDNS.ReCreateServer("", nil, nil)
 }
 
@@ -1160,12 +1160,12 @@ const (
 
 type persistedState struct {
 	Profile *clashProfile `json:"profile"`
-	// TunEnabled 沿用 `vpnEnabled` 这个键名：旧版本落盘的文件要能直接读出来，
-	// 含义就是「开机恢复时是否装 TUN」。
+	// TunEnabled keeps the `vpnEnabled` key name: files persisted by older versions must remain readable,
+	// and its meaning is 'whether to install TUN on boot recovery'.
 	TunEnabled *bool `json:"vpnEnabled"`
-	// Mode 是内核要跑的路由模式（global/rule/direct）。托盘在 App 关闭时也能
-	// 改它，所以这里必须记住：App 下次启动时靠它先对齐，而不是被 config.yaml
-	// 里上一次的值冲掉。
+	// Mode is the routing mode the core runs (global/rule/direct). The tray can change it while the app is closed,
+	// so it must be remembered here: the next app start aligns to it first instead of being overridden by the
+	// previous value in config.yaml.
 	Mode string `json:"mode,omitempty"`
 }
 
@@ -1264,18 +1264,18 @@ func (c *coreRuntime) clearAPIState() error {
 		}
 	}
 
-	// apiProfile 留在内存里：托盘没有 profile，停掉之后再点「启动」要靠它
-	// 把内核重新拉起来。重启服务进程后才会真正丢掉。
+	// apiProfile stays in memory: the tray has no profile, so clicking 'Start' again after stopping relies on it
+	// to bring the core back up. It is only truly lost after the service process restarts.
 	c.desiredTun = false
 	return nil
 }
 
 // ------------------------------------------------------------- subscription
 //
-// 订阅刷新的定时与「下载 + 记录 lastUpdate」都不在这个文件里：定时归
-// internal/profilescheduler（桌面与移动端同一套），下载归
-// internal/profilerefresh.RefreshAndRecord。这里只负责下载完成后把新配置灌进
-// 正在跑的内核（applyRefreshedConfig）。
+// Subscription refresh timing and 'download + record lastUpdate' are not in this file: timing belongs to
+// internal/profilescheduler (shared by desktop and mobile), downloading belongs to
+// internal/profilerefresh.RefreshAndRecord. This file only applies the new config to the running
+// core after download (applyRefreshedConfig).
 
 func (c *coreRuntime) watchTunHealth(ctx context.Context) {
 	ticker := time.NewTicker(tunHealthInterval)
@@ -1375,10 +1375,10 @@ func configEnablesTun(configDir string) bool {
 
 // ------------------------------------------------------------------ logging
 
-// watchWake 在系统睡眠唤醒后把空闲堆还给操作系统。睡眠期间进程被挂起，唤醒后
-// Go 只是把页留着复用，活动监视器看到的就是内存长期高位（实测唤醒后能到 300MB）。
-// 用墙上时钟和定时器周期的差判断「睡过一觉」，比接各平台的唤醒通知简单，三平台
-// 也一致：定时器暂停期间墙上时钟照样前进，唤醒后的第一个 tick 就能看出缺口。
+// watchWake returns idle heap to the OS after system sleep wake. During sleep the process is suspended; after wake
+// Go keeps pages for reuse, so Activity Monitor shows long-term high memory (measured up to 300MB after wake).
+// Comparing wall clock against the timer period detects 'slept', simpler than hooking each platform's wake
+// notification and consistent across all three platforms: while the timer is paused wall clock still advances, so the first tick after wake reveals the gap.
 func watchWake(ctx context.Context) {
 	const interval = 20 * time.Second
 	lastWall := time.Now().UnixNano()
@@ -1518,21 +1518,21 @@ type Host interface {
 	// Status reports whether the proxy listeners are up and whether the TUN
 	// interface is installed. TUN off with the proxy on is a normal combination.
 	Status() (proxy bool, vpn bool)
-	// Start 开代理：起内核并监听入站端口，tun 决定是否再装 TUN。
+	// Start starts the proxy: start the core and listen on inbound ports; tun decides whether to also install TUN.
 	Start(body any, tun bool) *Response
-	// StartCore 只起内核：控制器可用，不装 TUN、不监听入站端口。
+	// StartCore starts only the core: controller usable, no TUN, no inbound listeners.
 	StartCore(body any) *Response
-	// CoreStarted 报告内核与控制器是否在跑，与代理是否开着无关。
+	// CoreStarted reports whether core and controller are running, independent of whether the proxy is on.
 	CoreStarted() bool
-	// Mode 是内核当前的路由模式（global/rule/direct），内核没起时为空。
+	// Mode is the core's current routing mode (global/rule/direct); empty when the core is not running.
 	Mode() string
-	// SetMode 就地改运行中的路由模式：不重启内核。
+	// SetMode changes the running routing mode in place: no core restart.
 	SetMode(body any) *Response
 	StopVPN() *Response
 	Reload() *Response
-	// Stop 关代理：撤 TUN、关入站监听，内核与控制器继续可用。
+	// Stop stops the proxy: remove TUN, close inbound listeners, core and controller stay usable.
 	Stop() *Response
-	// StopCore 停内核：代理也一起关，/proxies 等 API 不再应答。
+	// StopCore stops the core: the proxy is stopped too and APIs like /proxies stop responding.
 	StopCore() *Response
 	// Profiles is the profile API's bookkeeping for this host.
 	Profiles() ProfileHooks
@@ -1630,8 +1630,8 @@ func Route(h Host, logf func(format string, args ...any)) RouteFunc {
 			if res != nil {
 				return res, http.StatusOK
 			}
-			// `/clash/vpn/start` 开代理（入站端口），body 里的 `tun` 决定是否连带
-			// 装 TUN；`/clash/core` 只起内核：控制器可用但不监听端口。
+			// `/clash/vpn/start` starts the proxy (inbound ports); `tun` in the body decides whether to also
+			// install TUN; `/clash/core` starts only the core: controller usable but ports not listening.
 			if r.URL.Path == CorePath {
 				return h.StartCore(data), http.StatusOK
 			}
@@ -1699,8 +1699,8 @@ func readBody(r *http.Request) (any, *Response) {
 	return data, nil
 }
 
-// bodyEnablesTun 读 body 里的 `tun` 开关。老版本 App 不带这个字段，缺省为
-// true：它们说的「开代理」就是连 TUN 一起开。
+// bodyEnablesTun reads the `tun` switch in the body. Older apps omit the field; it defaults to
+// true: their 'start proxy' always included TUN.
 func bodyEnablesTun(data any) bool {
 	fields, ok := data.(map[string]any)
 	if !ok {
@@ -2160,8 +2160,8 @@ func ServeTunnel(
 			Apply: apply,
 		},
 	}
-	// 订阅刷新与 App 的 reload 走同一条 apply：都在应用配置之后重放 App 选的
-	// 模式，免得 config.yaml 里的旧值把运行中的选择顶回去。
+	// Subscription refresh and app reload share one apply: both replay the app-chosen mode after applying config,
+	// so a stale value in config.yaml does not override the running choice.
 	s.scheduler = profilescheduler.New(configDir, logf, host.applyConfig)
 	s.scheduler.Start()
 	handle := func(w http.ResponseWriter, r *http.Request) {
@@ -2266,9 +2266,9 @@ func (h *tunnelHost) Env() map[string]string {
 
 func (h *tunnelHost) Memory() any { return memorySnapshot() }
 
-// Status: the tunnel process answers 代理/TUN 两列。两列独立：startTun(fd<=0)
-// 只开入站端口（proxy=true, vpn=false），fd>0 两者都为 true，stopTun 一起清零；
-// 没有 proxy 回调时回落成 vpn，兼容只报告 VPN 的旧调用方。
+// Status: the tunnel process answers the proxy/TUN columns. The two columns are independent: startTun(fd<=0)
+// only opens inbound ports (proxy=true, vpn=false); fd>0 sets both true; stopTun clears both;
+// without a proxy callback it falls back to vpn, compatible with old callers that only report VPN.
 func (h *tunnelHost) Status() (bool, bool) {
 	vpn := h.vpnActive != nil && h.vpnActive()
 	proxy := vpn
@@ -2280,26 +2280,26 @@ func (h *tunnelHost) Status() (bool, bool) {
 
 func (h *tunnelHost) CoreStarted() bool { return true }
 
-// Mode 与桌面端同源：移动端的 core 也跑在隧道进程里。
+// Mode shares the same source as desktop: the mobile core also runs in the tunnel process.
 //
-// core 还没把配置应用上来时 tunnel.Mode() 报的是包的默认值 rule，直接透出去
-// 会让 App 把用户选的 direct/global 同步成 rule。所以只在代理或 TUN 真的在跑
-// 时回答内核的值；都不在跑时回答 App 最近一次 SetMode 的选择，没设过就留空，
-// 由 App 那边保持自己的设置。
+// Before the core applies config, tunnel.Mode() reports the package default rule; passing that through
+// would make the app sync the user's direct/global choice to rule. So only answer the core's value when the proxy or TUN is actually running;
+// when neither is running, answer the app's latest SetMode choice, or leave it empty if never set,
+// letting the app keep its own setting.
 func (h *tunnelHost) Mode() string {
 	proxy := h.proxyActive != nil && h.proxyActive()
 	vpn := h.vpnActive != nil && h.vpnActive()
 	if proxy || vpn {
 		return tunnel.Mode().String()
 	}
-	// 代理没开时内核可能还没应用配置，报它没有意义；这时只回答 App 最近一次
-	// 明确设过的值，没设过就留空。
+	// With the proxy off the core may not have applied config yet, so reporting it is meaningless; only answer the app's latest
+	// explicitly set value, or leave it empty if never set.
 	name, _ := h.modeOverride.Load().(string)
 	return name
 }
 
-// SetMode 就地切换移动端内核的路由模式，与桌面端同一套语义：不重启内核，
-// 只改路由策略；关掉代理时也照样记下，下次起内核按它对齐。
+// SetMode switches the mobile core's routing mode in place with the same semantics as desktop: no core restart,
+// only routing policy; it is recorded even when the proxy is off so the next core start aligns to it.
 func (h *tunnelHost) SetMode(body any) *Response {
 	fields, ok := body.(map[string]any)
 	if !ok {
@@ -2319,8 +2319,8 @@ func (h *tunnelHost) SetMode(body any) *Response {
 	return OK(nil)
 }
 
-// applyModeOverride 在重载配置之后重放 App 选的模式：apply 会按 config.yaml
-// 重建内核，文件里的 mode 会盖掉运行中的选择，这里补回来。
+// applyModeOverride replays the app-chosen mode after a config reload: apply rebuilds the core from config.yaml,
+// whose mode would override the running choice, so restore it here.
 func (h *tunnelHost) applyModeOverride() {
 	name, _ := h.modeOverride.Load().(string)
 	if name == "" {

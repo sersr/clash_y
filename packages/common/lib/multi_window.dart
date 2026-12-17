@@ -5,7 +5,7 @@ import 'dart:ui';
 
 import 'package:common/multi_window.dart'; // DisplayManager
 
-/// 把上次保存的窗口矩形夹到当前实际可用的屏幕工作区内
+/// Clamps the previously saved window rectangle to the currently available screen work area
 Rect clampToScreen(Rect saved, {Size minSize = const Size(432, 400)}) {
   final works = [
     for (final d in DisplayManager.instance.getAll()) d.workArea.toRect(),
@@ -16,12 +16,12 @@ Rect clampToScreen(Rect saved, {Size minSize = const Size(432, 400)}) {
     if (r.contains(saved.center)) {
       target = r;
       break;
-    } // 保存位置在哪块屏就用哪块
+    } // use whichever screen the saved position belongs to
   }
   target ??= DisplayManager.instance
       .getPrimary()
       ?.workArea
-      .toRect(); // 屏被拔了就回主屏
+      .toRect(); // fall back to the primary screen if that screen was unplugged
   if (target == null) return saved;
 
   final size = Size(

@@ -22,7 +22,7 @@ class ConfigsController extends ProviderBase {
 
   final AMap<String, Profile> profiles = BaseConfig.profiles.val.aMap;
 
-  /// 自持的监听 ref：资料表或运行状态变化时重排定时器，不重建 controller。
+  /// Self-held listener ref: reschedules timers when the profiles or running state change, without rebuilding the controller.
   late final _profilesRef = Ref(onChanged: _syncAutoUpdates);
   late final _runningRef = Ref(onChanged: _syncAutoUpdates);
 
@@ -30,11 +30,11 @@ class ConfigsController extends ProviderBase {
     return (profile.id ?? '') == BaseConfig.currentProfile.value;
   }
 
-  /// 每个 profile id 一个 bool 槽位。
+  /// One bool slot per profile id.
   ///
-  /// key 用 id 而不是 [Profile]：`Profile` 的 `==` 包含 `updateTime`/`download`
-  /// 这些会变的字段，profiles 一刷新同一个 id 就成了新 key，旧槽位还会留着
-  /// 读取者的 ref，监听者会随刷新次数累积。
+  /// Keyed by id rather than [Profile]: `Profile`'s `==` includes mutable fields like `updateTime`/`download`,
+  /// so when profiles refresh, the same id becomes a new key and old slots still hold the reader's
+  /// ref, causing listeners to accumulate with every refresh.
   late final isCurrentHandle = MultiNotifierRef<bool, String>((ref) {
     return ref.params == BaseConfig.currentProfile.val.watchRef(ref);
   });

@@ -513,7 +513,7 @@ class JSParser {
     }
     if (expr is ObjectExpression) {
       for (final prop in expr.properties) {
-        // 对象字面量里的展开项是 SpreadElement，没有 value 字段。
+        // Spread elements in object literals are SpreadElement, with no value field.
         if (prop is ObjectProperty && _containsAwait(prop.value)) {
           return true;
         }
@@ -619,7 +619,7 @@ class JSParser {
     }
     if (node is ObjectExpression) {
       for (final prop in node.properties) {
-        // 展开项没有 value，只有 argument。
+        // Spread elements have no value, only argument.
         if (prop is ObjectProperty && _containsSuperCall(prop.value)) {
           return true;
         }
@@ -690,7 +690,7 @@ class JSParser {
     }
     if (node is ObjectExpression) {
       for (final prop in node.properties) {
-        // 展开项没有 value，只有 argument。
+        // Spread elements have no value, only argument.
         if (prop is ObjectProperty && _containsSuperProperty(prop.value)) {
           return true;
         }

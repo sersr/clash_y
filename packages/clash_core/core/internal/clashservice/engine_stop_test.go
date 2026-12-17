@@ -16,7 +16,7 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
-// freePort 拿一个当前空闲的本地端口，避免测试固定端口撞上别的东西。
+// freePort picks a currently free local port so fixed test ports do not collide with other things.
 func freePort(t *testing.T) int {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -30,8 +30,8 @@ func freePort(t *testing.T) int {
 	return port
 }
 
-// shortTempDir 建一个短路径的临时目录：控制器 unix socket 路径有 104 字节上限，
-// t.TempDir() 在 macOS 上经常超长，会导致控制器根本监听不起来。
+// shortTempDir creates a temp dir with a short path: controller unix socket paths have a 104-byte limit,
+// and t.TempDir() is often too long on macOS, making the controller unable to listen at all.
 func shortTempDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "clashyTest")
@@ -50,9 +50,9 @@ func proxyDialable(port int) error {
 	return conn.Close()
 }
 
-// TestStopEngineClosesInbound 覆盖「stop() 之后代理端口仍在监听」：mihomo 的
-// executor.Shutdown 只关 TUN（listener.Cleanup 只 close tun listener），它的 CLI
-// 靠进程退出收掉 inbound；桌面服务是常驻进程，必须自己关。
+// TestStopEngineClosesInbound covers 'proxy ports still listening after stop()': mihomo's
+// executor.Shutdown only closes TUN (listener.Cleanup only closes the tun listener), and its CLI
+// relies on process exit to close inbounds; the desktop service is long-lived and must close them itself.
 func TestStopEngineClosesInbound(t *testing.T) {
 	dir := shortTempDir(t)
 	port := freePort(t)
@@ -76,7 +76,7 @@ rules:
 			t.Fatalf("%s: %v", stage, err)
 		}
 		if err := proxyDialable(port); err != nil {
-			t.Fatalf("%s 之后 %d 端口没有监听: %v", stage, port, err)
+			t.Fatalf("after %s, %d port is not listening: %v", stage, port, err)
 		}
 	}
 	stop := func(stage string) {
@@ -85,20 +85,20 @@ rules:
 			t.Fatalf("%s: %v", stage, err)
 		}
 		if err := proxyDialable(port); err == nil {
-			t.Fatalf("%s 之后 %d 端口仍在监听", stage, port)
+			t.Fatalf("after %s, %d port is still listening", stage, port)
 		}
 	}
 
-	// 起 → 停，再起 → 停：第二遍同时验证关掉的监听还能正常重建。
+	// start -> stop, then start -> stop again: the second round also verifies closed listeners can be rebuilt.
 	start("start")
 	stop("stop")
 	start("restart")
 	stop("stop")
 }
 
-// TestCloseInboundListenersStopsPorts 覆盖移动端路径：libclash 的 C API stop()
-// 走的是 executor.Shutdown + listener.Cleanup + CloseInboundListeners，和桌面端
-// 共用同一份关闭逻辑，这里直接按那个顺序跑一遍。
+// TestCloseInboundListenersStopsPorts covers the mobile path: libclash's C API stop()
+// runs executor.Shutdown + listener.Cleanup + CloseInboundListeners, sharing the close logic with desktop;
+// here we run through that exact order.
 func TestCloseInboundListenersStopsPorts(t *testing.T) {
 	dir := shortTempDir(t)
 	port := freePort(t)
@@ -119,33 +119,33 @@ rules:
 		t.Fatalf("start: %v", err)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("start 之后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after start, %d port is not listening: %v", port, err)
 	}
 	apiAnswers(t, filepath.Join(dir, "api.sock"))
 
-	// 移动端 stopTun()（关闭代理）的顺序：撤 TUN + 挂起 + 关入站监听，
-	// 内核并不 Shutdown，控制器 API 必须还能应答。
+	// Mobile stopTun() (stop proxy) order: remove TUN + suspend + close inbound listeners;
+	// the core is not shut down, and the controller API must still answer.
 	listener.ReCreateTun(LC.Tun{}, tunnel.Tunnel)
 	tunnel.OnSuspend()
 	CloseInboundListeners()
 
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("移动端 stopTun 之后 %d 端口仍在监听", port)
+		t.Fatalf("after mobile stopTun, %d port is still listening", port)
 	}
 	apiAnswers(t, filepath.Join(dir, "api.sock"))
 
-	// 移动端 stop()（彻底结束内核）的完整序列。
+	// Full sequence of mobile stop() (shut down the core entirely).
 	executor.Shutdown()
 	listener.Cleanup()
 	CloseInboundListeners()
 
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("移动端 stop 之后 %d 端口仍在监听", port)
+		t.Fatalf("after mobile stop, %d port is still listening", port)
 	}
 	_ = stopEngine()
 }
 
-// apiAnswers 通过控制器 unix socket 访问 /configs，确认内核的 API 还活着。
+// apiAnswers queries /configs over the controller unix socket to confirm the core API is alive.
 func apiAnswers(t *testing.T, socketPath string) {
 	t.Helper()
 	client := &http.Client{
@@ -159,16 +159,16 @@ func apiAnswers(t *testing.T, socketPath string) {
 	}
 	resp, err := client.Get("http://unix/configs")
 	if err != nil {
-		t.Fatalf("控制器 API 不可用: %v", err)
+		t.Fatalf("controller API unavailable: %v", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("控制器 API 返回 %d", resp.StatusCode)
+		t.Fatalf("controller API returned %d", resp.StatusCode)
 	}
 }
 
-// TestDisableProxyKeepsCoreAlive 覆盖新语义：关闭代理（stop）只撤 TUN 和入站监听，
-// 内核与控制器保持存活，/proxies 等 API 仍可用；再次开启代理时端口能重新监听。
+// TestDisableProxyKeepsCoreAlive covers the new semantics: stopping the proxy (stop) only removes TUN and inbound listeners;
+// the core and controller stay alive, APIs like /proxies remain available, and ports listen again when the proxy is restarted.
 func TestDisableProxyKeepsCoreAlive(t *testing.T) {
 	dir := shortTempDir(t)
 	port := freePort(t)
@@ -192,7 +192,7 @@ rules:
 		t.Fatalf("start: %v", err)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("start 之后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after start, %d port is not listening: %v", port, err)
 	}
 	apiAnswers(t, socketPath)
 
@@ -200,28 +200,28 @@ rules:
 		t.Fatalf("disableProxy: %v", err)
 	}
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("关闭代理之后 %d 端口仍在监听", port)
+		t.Fatalf("after stopping the proxy, %d port is still listening", port)
 	}
-	// core 没有跟着退出：控制器 API 依然应答，代理列表仍可读取。
+	// The core did not exit: the controller API still answers and the proxy list is still readable.
 	apiAnswers(t, socketPath)
 
 	if running, vpn := core.status(); running || vpn {
-		t.Fatalf("关闭代理后 status 应全为 false，实际 running=%v vpn=%v", running, vpn)
+		t.Fatalf("after stopping the proxy status should be all false, got running=%v vpn=%v", running, vpn)
 	}
 
-	// 再次开启代理：走的是 runLocked 的重放配置分支。
+	// Starting the proxy again uses runLocked's config replay branch.
 	if err := core.run(dir, false); err != nil {
 		t.Fatalf("restart: %v", err)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("重新开启代理后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after restarting the proxy, %d port is not listening: %v", port, err)
 	}
 	apiAnswers(t, socketPath)
 }
 
-// TestStartCoreStopVpnStop 覆盖新的四段语义：
-// startCore（内核起、端口不监听、API 可用）→ startVpn（端口开始监听）→
-// stopVpn（端口关、API 还在）→ stop（内核与 API 一起结束）。
+// TestStartCoreStopVpnStop covers the new four-stage semantics:
+// startCore (core up, ports not listening, API works) -> startVpn (ports start listening) ->
+// stopVpn (ports closed, API still alive) -> stop (core and API end together).
 func TestStartCoreStopVpnStop(t *testing.T) {
 	dir := shortTempDir(t)
 	port := freePort(t)
@@ -241,66 +241,65 @@ rules:
 	}
 	t.Cleanup(func() { _ = core.shutdown() })
 
-	// commitAPIState 会写期望状态文件，测试里指到临时目录，免得碰 /Library。
+	// commitAPIState writes the desired state file; point it to a temp dir in tests to avoid touching /Library.
 	core.statePath = filepath.Join(dir, "state.json")
 	t.Cleanup(func() { core.statePath = "" })
 	profile := map[string]any{"configDir": dir}
 
-	// startCore：API 可用，端口不监听
+	// startCore: API works, ports not listening
 	if res := startCoreProfile(profile); res.Code != 0 {
 		t.Fatalf("startCore: %s", res.Msg)
 	}
 	apiAnswers(t, socketPath)
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("startCore 之后 %d 端口不应监听", port)
+		t.Fatalf("after startCore, %d port should not be listening", port)
 	}
-	// 新加的 GET /clash/core/status 语义：内核在跑、代理没开。
+	// New GET /clash/core/status semantics: core running, proxy off.
 	if !core.isStarted() {
-		t.Fatalf("startCore 之后 core.isStarted() 应为 true")
+		t.Fatalf("after startCore, core.isStarted() should be true")
 	}
 
-	// startVpn：端口开始监听。托盘这类没有 profile 的调用方会传空 body，
-	// 服务端必须沿用持久化的那份 —— 这里就用空 map 验证这条路。
+	// startVpn: ports start listening. Callers without a profile like the tray send an empty body,
+	// and the server must reuse the persisted one — use an empty map here to verify that path.
 	if res := startProfile(map[string]any{}, false); res.Code != 0 {
-		t.Fatalf("startVpn(空 body): %s", res.Msg)
+		t.Fatalf("startVpn(empty body): %s", res.Msg)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("startVpn 之后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after startVpn, %d port is not listening: %v", port, err)
 	}
 
-	// stopVpn：端口关，API 还在
+	// stopVpn: ports closed, API still alive
 	if res := stopVpn(); res.Code != 0 {
 		t.Fatalf("stopVpn: %s", res.Msg)
 	}
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("stopVpn 之后 %d 端口仍在监听", port)
+		t.Fatalf("after stopVpn, %d port is still listening", port)
 	}
 	apiAnswers(t, socketPath)
 
-	// stopClash（/clash/core/stop）：内核与控制器一起结束
+	// stopClash (/clash/core/stop): core and controller end together
 	if res := stopClash(); res.Code != 0 {
 		t.Fatalf("stop: %s", res.Msg)
 	}
 	if running, vpn := core.status(); running || vpn {
-		t.Fatalf("stop 之后 status 应全为 false，实际 running=%v vpn=%v", running, vpn)
+		t.Fatalf("after stop status should be all false, got running=%v vpn=%v", running, vpn)
 	}
 	if core.isStarted() {
-		t.Fatalf("stop 之后 core.isStarted() 应为 false")
+		t.Fatalf("after stop, core.isStarted() should be false")
 	}
 
-	// 托盘没有 profile：stop 之后再用空 body 点「启动」也要能重新起内核。
+	// The tray has no profile: clicking Start with an empty body after stop must still restart the core.
 	if res := startProfile(map[string]any{}, false); res.Code != 0 {
-		t.Fatalf("stop 之后 start(空 body): %s", res.Msg)
+		t.Fatalf("start(empty body) after stop: %s", res.Msg)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("stop 之后重新 start，%d 端口没有监听: %v", port, err)
+		t.Fatalf("after restarting past stop, %d port is not listening: %v", port, err)
 	}
 	_ = stopClash()
 }
 
-// TestStopRouteKeepsCoreAlive 锁定 /clash/stop 的新语义：它只关代理（撤 TUN、
-// 关入站端口），内核与控制器继续跑，所以 /proxies 仍应答；真正停内核走
-// /clash/core/stop。
+// TestStopRouteKeepsCoreAlive locks the new semantics of /clash/stop: it only stops the proxy (removes TUN,
+// closes inbound ports); the core and controller keep running so /proxies still answers; stopping the core goes through /clash/core/stop.
 func TestStopRouteKeepsCoreAlive(t *testing.T) {
 	dir := shortTempDir(t)
 	port := freePort(t)
@@ -328,53 +327,53 @@ rules:
 		t.Fatalf("start: %s", res.Msg)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("start 之后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after start, %d port is not listening: %v", port, err)
 	}
 
-	// /clash/stop：只关代理
+	// /clash/stop: stop proxy only
 	if res := (desktopHost{}).Stop(); res.Code != 0 {
-		t.Fatalf("stop(关代理): %s", res.Msg)
+		t.Fatalf("stop(stop proxy): %s", res.Msg)
 	}
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("stop 之后 %d 端口仍在监听", port)
+		t.Fatalf("after stop, %d port is still listening", port)
 	}
 	apiAnswers(t, socketPath)
 	if !core.isStarted() {
-		t.Fatalf("stop(关代理) 之后内核应继续运行")
+		t.Fatalf("after stop(stop proxy), the core should keep running")
 	}
 	if _, vpn := core.status(); vpn {
-		t.Fatalf("stop(关代理) 之后 TUN 应为关闭")
+		t.Fatalf("after stop(stop proxy), TUN should be off")
 	}
 
-	// 关代理期间来一次订阅刷新（applyRefreshedConfig 重放配置）：新配置里的
-	// mixed-port 不能把端口顺手打开，stop 的语义要保持住。
+	// A subscription refresh while the proxy is off (applyRefreshedConfig replays config): the new config's
+	// mixed-port must not reopen ports; stop's semantics must hold.
 	if err := core.applyRefreshedConfig(dir); err != nil {
 		t.Fatalf("applyRefreshedConfig: %v", err)
 	}
 	if err := proxyDialable(port); err == nil {
-		t.Fatalf("刷新配置之后 %d 端口又被打开了", port)
+		t.Fatalf("after refreshing config, %d port was reopened", port)
 	}
 	apiAnswers(t, socketPath)
 	if !core.isStarted() {
-		t.Fatalf("刷新配置不应停掉内核")
+		t.Fatalf("refreshing config should not stop the core")
 	}
 
-	// 代理关着也能再开回来
+	// The proxy can be started again while stopped
 	if res := (desktopHost{}).StopVPN(); res.Code != 0 {
 		t.Fatalf("stopVpn: %s", res.Msg)
 	}
 	if res := startProfile(map[string]any{}, false); res.Code != 0 {
-		t.Fatalf("stop 之后再 start: %s", res.Msg)
+		t.Fatalf("start after stop: %s", res.Msg)
 	}
 	if err := proxyDialable(port); err != nil {
-		t.Fatalf("再 start 之后 %d 端口没有监听: %v", port, err)
+		t.Fatalf("after starting again, %d port is not listening: %v", port, err)
 	}
 
-	// /clash/core/stop：停内核
+	// /clash/core/stop: stop the core
 	if res := (desktopHost{}).StopCore(); res.Code != 0 {
 		t.Fatalf("stopCore: %s", res.Msg)
 	}
 	if core.isStarted() {
-		t.Fatalf("stopCore 之后 core.isStarted() 应为 false")
+		t.Fatalf("after stopCore, core.isStarted() should be false")
 	}
 }

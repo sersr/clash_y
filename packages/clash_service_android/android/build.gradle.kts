@@ -25,8 +25,8 @@ plugins {
     id("com.android.library")
 }
 
-// Flutter 插件子工程不方便在 plugins {} 里解析 KGP，这里继续使用
-// buildscript 中已声明 classpath 的 Kotlin 插件来编译 Kotlin 源码。
+// Flutter plugin subprojects cannot conveniently resolve KGP in plugins {}, so keep using
+// the Kotlin plugin with classpath already declared in buildscript to compile Kotlin sources.
 apply(plugin = "org.jetbrains.kotlin.android")
 
 android {

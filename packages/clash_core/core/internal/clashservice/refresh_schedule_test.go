@@ -8,11 +8,11 @@ import (
 	"mihomo-so/internal/profileschedule"
 )
 
-// TestFailedRefreshStillRecordsTheAttempt 锁定「下载失败也要推进 lastUpdate」：
-// 否则下一次定时会在一个间隔内反复重试，订阅挂了就是死循环刷下载。
+// TestFailedRefreshStillRecordsTheAttempt locks 'a failed download also advances lastUpdate':
+// otherwise the next timer retries repeatedly within one interval, looping downloads forever when the subscription is down.
 func TestFailedRefreshStillRecordsTheAttempt(t *testing.T) {
 	dir := shortTempDir(t)
-	// 指向一个必定连不上的端口，模拟订阅下载失败。
+	// Point at a port that can never connect to simulate a subscription download failure.
 	schedule := &profileschedule.Schedule{
 		URL:             "http://127.0.0.1:1/sub",
 		IntervalMinutes: 60,
@@ -23,7 +23,7 @@ func TestFailedRefreshStillRecordsTheAttempt(t *testing.T) {
 
 	before := time.Now()
 	if err := refreshProfile(dir, schedule); err == nil {
-		t.Fatal("连不上的订阅地址应当返回错误")
+		t.Fatal("an unreachable subscription URL should return an error")
 	}
 
 	stored, err := profileschedule.Load(dir)
@@ -31,19 +31,19 @@ func TestFailedRefreshStillRecordsTheAttempt(t *testing.T) {
 		t.Fatalf("load schedule: %v", err)
 	}
 	if stored == nil || stored.LastUpdateMs < before.UnixMilli() {
-		t.Fatalf("下载失败后 lastUpdate 应当推进到现在，实际 %v", stored)
+		t.Fatalf("after a failed download lastUpdate should advance to now, got %v", stored)
 	}
-	// 间距仍然是完整的一个周期，不是立即重试。
+	// The interval is still a full period, not an immediate retry.
 	delay, ok := stored.Delay(time.Now(), profileschedule.DesktopSettleDelay)
 	if !ok {
-		t.Fatal("失败后 schedule 应仍然有效")
+		t.Fatal("schedule should remain valid after failure")
 	}
 	if delay < 59*time.Minute {
-		t.Fatalf("失败后下一次刷新应在约 60 分钟后，实际 %s", delay)
+		t.Fatalf("next refresh after failure should be in about 60 minutes, got %s", delay)
 	}
 
-	// 失败不改动 config.yaml：可用配置不能被异常订阅冲掉。
+	// Failure does not modify config.yaml: a working config must not be wiped by a bad subscription.
 	if _, err := os.Stat(dir + "/" + configFileName); err == nil {
-		t.Fatalf("下载失败不应该写出 config.yaml")
+		t.Fatalf("a failed download should not write config.yaml")
 	}
 }
