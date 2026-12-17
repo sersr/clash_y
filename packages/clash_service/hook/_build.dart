@@ -10,13 +10,14 @@ import 'package:path/path.dart' as p;
 
 const _fs = LocalFileSystem();
 
-/// 构建并交付桌面端随包分发的原生二进制：`bin/clashyService`（Go 服务端，
-/// 三平台都跑在特权账号下并自己创建 TUN），以及 macOS 的 `bin/clashyTray`
-/// （用户会话里的菜单栏 Agent）。
+/// Builds and bundles the desktop native binaries: `bin/clashyService` (the Go
+/// service, which runs with privileges on all three desktop platforms and
+/// creates the TUN device itself), and on macOS `bin/clashyTray` (the menu bar
+/// agent running in the user session).
 ///
-/// 产物先落到 [clashNativeBinDirRelativePath]（稳定目录，仅内容变化时覆盖），
-/// 再作为 DataAsset 交付，应用端按 `flutter_assets/packages/clash_service/bin/`
-/// 取用。
+/// Outputs are first written to [clashNativeBinDirRelativePath] (a stable
+/// directory, overwritten only when its content changes), then delivered as
+/// DataAssets and loaded by the app from `flutter_assets/packages/clash_service/bin/`.
 Future<void> buildDesktopBinaries(
   BuildInput input,
   BuildOutputBuilder output,
@@ -54,7 +55,7 @@ Future<void> buildDesktopBinaries(
   }
 }
 
-/// Go 服务端：`packages/clash_core/core/cmd` 的 main 包。
+/// Go service: the main package in `packages/clash_core/core/cmd`.
 Future<void> _buildService(
   BuildInput input,
   Directory packageRoot,
@@ -76,7 +77,6 @@ Future<void> _buildService(
     binDir: binDir,
     targetOs: targetOs,
     architecture: input.config.code.targetArchitecture,
-    cgo: cgoEnabled(input),
   );
 
   output.dependencies.add(Uri.file(coreDir.childFile('go.mod').absolute.path));
@@ -88,14 +88,15 @@ Future<void> _buildService(
   }
 }
 
-/// 桌面端 Go 二进制的编译标签。
+/// Build tags for desktop Go builds.
 ///
-/// `clashService.go` 的 `desktopTunOptions` 默认把 tun 栈设为 gvisor；sing-tun 在
-/// 不带 `with_gvisor` 时编出来的是只返回 `ErrGVisorNotIncluded` 的桩，启动 TUN 会
-/// 直接失败（`start tun: gVisor is not included in this build`）。
+/// `desktopTunOptions` in `clashService.go` defaults the TUN stack to gvisor.
+/// Without `with_gvisor`, sing-tun builds a stub that only returns
+/// `ErrGVisorNotIncluded`, so starting the TUN device fails immediately
+/// (`start tun: gVisor is not included in this build`).
 const goBuildTags = ['with_gvisor'];
 
-/// 编译一个 Go 包到 [binDir]/[executableName]，返回目标文件。
+/// Compiles a Go package into [binDir]/[executableName] and returns the output file.
 Future<File> _goBuild({
   required Directory coreDir,
   required String packagePath,
@@ -103,7 +104,6 @@ Future<File> _goBuild({
   required Directory binDir,
   required OS targetOs,
   required Architecture architecture,
-  required bool cgo,
 }) async {
   final goArchitecture = switch (architecture) {
     Architecture.arm64 => 'arm64',
@@ -126,12 +126,14 @@ Future<File> _goBuild({
   final executable = goExecutable();
   final arguments = [
     'build',
-    // 不把 git 版本戳打进二进制：否则每次提交（哪怕 Go 代码没动）产物哈希都会变，
-    // 已安装的 root 副本就被判定成旧的，应用每次都要重新提权安装服务。
+    // Do not embed the VCS stamp: otherwise the binary hash changes on every
+    // commit (even without Go changes), the installed root copy is treated as
+    // stale, and the app has to reinstall the privileged service every launch.
     '-buildvcs=false',
     '-trimpath',
-    // 随包交付的服务二进制不需要调试符号：剥掉符号表和 DWARF 后体积小约 30%，
-    // 语言运行时依赖的 pclntab 仍在，panic 栈依旧可读。
+    // The bundled service does not need debug symbols: stripping the symbol
+    // table and DWARF shrinks it by about 30%, while pclntab stays intact and
+    // panic stack traces remain readable.
     '-ldflags',
     '-s -w',
     '-tags',
@@ -140,11 +142,14 @@ Future<File> _goBuild({
     temporary.path,
     packagePath,
   ];
-  final environment = goEnvironment(
-    goOperatingSystem: goOperatingSystem,
-    goArchitecture: goArchitecture,
-    cgo: cgo,
-  );
+  // The service depends on pure-Go packages only, so CGO is disabled and no
+  // C toolchain or MSYS2/UCRT environment is required on any platform.
+  final environment = <String, String>{
+    ...io.Platform.environment,
+    'GOOS': goOperatingSystem,
+    'GOARCH': goArchitecture,
+    'CGO_ENABLED': '0',
+  };
   final result = await io.Process.run(
     executable,
     arguments,
@@ -162,7 +167,8 @@ Future<File> _goBuild({
   _copyIfChanged(temporary, target);
   temporary.deleteSync();
   if (targetOs != .windows) {
-    // 复制可能不保留可执行位，而 macOS 端要求随包二进制可执行且组/其他人不可写。
+    // Copying may not preserve the executable bit, while macOS requires the
+    // bundled binary to be executable and not writable by group/others.
     final chmodResult = await io.Process.run('/bin/chmod', [
       '755',
       target.path,
@@ -179,7 +185,7 @@ Future<File> _goBuild({
   return target;
 }
 
-/// macOS 菜单栏托盘（Swift 包 `packages/clash_tray`）。
+/// macOS menu bar tray (Swift package `packages/clash_tray`).
 Future<void> _buildTray(
   Directory packageRoot,
   Directory binDir,
@@ -260,23 +266,12 @@ Future<void> _buildTray(
   );
 }
 
-/// 是否用 cgo 构建服务端与 TUN helper。
+/// Locates the `go` executable.
 ///
-/// 默认关闭：这两个 Go 包的依赖图里没有任何 cgo 包，Windows 版本因此不需要 C
-/// 工具链，产物也是单文件。需要 cgo 时（例如引入依赖 C 库的代码，或让 `net` 走
-/// cgo 解析器）在根 `pubspec.yaml` 的 `hooks.user_defines` 里设
-/// `clash_service: {cgo: true}`，或设置环境变量 `CLASHY_GO_CGO=1`。
-bool cgoEnabled(BuildInput input) {
-  final define = input.userDefines['cgo'];
-  if (define is bool) return define;
-  return io.Platform.environment['CLASHY_GO_CGO'] == '1';
-}
-
-/// 定位 `go` 可执行文件。
-///
-/// 从 IDE 或桌面图标启动的 Flutter 进程 PATH 往往只有系统目录，scoop 或官方安装
-/// 的 Go 不在其中，所以按 `CLASHY_GO` → `GOROOT\bin` → 常见安装位置 → `PATH`
-/// 顺序查找；都找不到时回退成裸 `go`，让错误信息由 Go 自己给出。
+/// Flutter processes started from an IDE or desktop shortcut often only have
+/// system directories in `PATH`, which miss Go installed via scoop or the
+/// official installer. Search `CLASHY_GO` → `GOROOT\bin` → common install
+/// locations → `PATH`; fall back to plain `go` so Go reports its own error.
 String goExecutable() {
   if (!io.Platform.isWindows) return 'go';
 
@@ -329,121 +324,8 @@ String goExecutable() {
   return 'go';
 }
 
-/// 组装 `go build` 的环境变量。
-///
-/// Windows + cgo 时把 MSYS2 的 mingw-w64 工具链接进 PATH 并指定 `CC`：Go 只会把
-/// `gcc` 交给链接器，编译器自己还需要同目录下的 cc1/as/ld。
-Map<String, String> goEnvironment({
-  required String goOperatingSystem,
-  required String goArchitecture,
-  required bool cgo,
-}) {
-  final environment = <String, String>{
-    ...io.Platform.environment,
-    'GOOS': goOperatingSystem,
-    'GOARCH': goArchitecture,
-    'CGO_ENABLED': cgo ? '1' : '0',
-  };
-  if (!cgo || goOperatingSystem != 'windows') {
-    return environment;
-  }
-
-  final toolchain = findWindowsCToolchain();
-  if (toolchain == null) {
-    throw StateError(
-      'cgo is enabled for the Windows build but no mingw-w64 gcc was found. '
-      'Install MSYS2 with the mingw64 toolchain, or point CLASHY_CC at gcc.exe.',
-    );
-  }
-  environment['CC'] = toolchain.compiler;
-  final existingPath = environment['PATH'];
-  environment['PATH'] = existingPath == null || existingPath.isEmpty
-      ? toolchain.binDirectory
-      : '${toolchain.binDirectory};$existingPath';
-  return environment;
-}
-
-/// 一个可用于 cgo 的 Windows C 工具链。
-class CToolchain {
-  const CToolchain({required this.compiler, required this.binDirectory});
-
-  /// `gcc.exe` 的绝对路径。
-  final String compiler;
-
-  /// 存放 cc1/as/ld 的目录，需要出现在 `PATH` 里。
-  final String binDirectory;
-}
-
-/// MSYS2 里可用于 Windows 目标的工具链目录名。
-///
-/// `msys` 自身的 gcc 产出依赖 POSIX 运行时的程序，不能用于 Go 的 Windows 目标。
-const windowsToolchainDirectories = ['mingw64', 'ucrt64', 'clang64'];
-
-/// 查找 Windows 上可用的 mingw-w64 gcc。
-///
-/// 顺序：`CLASHY_CC` 显式指定 → MSYS2 环境变量 → 常见安装位置（含 scoop 的
-/// `apps/msys2/current`）→ `PATH` 上的 `gcc`。
-CToolchain? findWindowsCToolchain() {
-  final environment = io.Platform.environment;
-
-  final explicitCompiler = environment['CLASHY_CC'];
-  if (explicitCompiler != null && explicitCompiler.isNotEmpty) {
-    final file = _fs.file(explicitCompiler);
-    if (file.existsSync()) {
-      return CToolchain(compiler: file.path, binDirectory: file.parent.path);
-    }
-  }
-
-  final roots = <String>[];
-  void addRoot(String? path) {
-    if (path != null && path.isNotEmpty) roots.add(path);
-  }
-
-  addRoot(environment['MSYS2_ROOT']);
-  addRoot(environment['MINGW_HOME']);
-  roots.add(r'C:\msys64');
-  roots.add(r'C:\msys2');
-  roots.add(r'C:\tools\msys64');
-  final home = environment['USERPROFILE'];
-  if (home != null && home.isNotEmpty) {
-    // scoop 把 MSYS2 装在 `apps\msys2\current`。
-    addRoot(p.join(home, r'scoop\apps\msys2\current'));
-  }
-  final localAppData = environment['LOCALAPPDATA'];
-  if (localAppData != null && localAppData.isNotEmpty) {
-    addRoot(p.join(localAppData, r'Programs\msys64'));
-    addRoot(p.join(localAppData, 'msys64'));
-  }
-
-  for (final root in roots) {
-    for (final directoryName in windowsToolchainDirectories) {
-      // gcc.exe 在 `<环境>\bin` 下，同目录还有 cc1/as/ld。
-      final toolchain = _toolchainAt(p.join(root, directoryName, 'bin'));
-      if (toolchain != null) return toolchain;
-    }
-    // MINGW_HOME 常常直接指向 `...\mingw64`，此时 `root\bin` 才是工具链目录。
-    final toolchain = _toolchainAt(p.join(root, 'bin')) ?? _toolchainAt(root);
-    if (toolchain != null) return toolchain;
-  }
-
-  final searchPath = environment['PATH'];
-  if (searchPath != null) {
-    for (final directoryPath in searchPath.split(';')) {
-      if (directoryPath.isEmpty) continue;
-      final toolchain = _toolchainAt(directoryPath);
-      if (toolchain != null) return toolchain;
-    }
-  }
-  return null;
-}
-
-CToolchain? _toolchainAt(String directoryPath) {
-  final compiler = _fs.directory(directoryPath).childFile('gcc.exe');
-  if (!compiler.existsSync()) return null;
-  return CToolchain(compiler: compiler.path, binDirectory: directoryPath);
-}
-
-/// 仅在内容变化时覆盖，避免每次构建都更新 mtime 导致 hook 缓存失效。
+/// Overwrites only when the content changed, so the hook cache is not
+/// invalidated by a fresh mtime on every build.
 void _copyIfChanged(File source, File target) {
   final sourceBytes = source.readAsBytesSync();
   if (target.existsSync()) {
@@ -461,9 +343,9 @@ bool _bytesEqual(List<int> a, List<int> b) {
   return true;
 }
 
-/// 把原生二进制目录里的文件作为 `bin/*` 数据资产交付。
+/// Delivers files in the native binary directory as `bin/*` data assets.
 ///
-/// `OS.isDesktop` 之外的目标（Android、iOS）由各自平台的实现负责。
+/// Targets other than `OS.isDesktop` are handled by each platform's own implementation.
 extension on OS {
   bool get isDesktop {
     switch (this) {

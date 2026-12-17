@@ -58,7 +58,7 @@ The app uses [`nop`](https://pub.dev/packages/nop) and `flutter_nop` for reactiv
 
 - Flutter (master channel, Dart 3.14+; currently developed against `Flutter 3.49.0-1.0.pre` / `Dart 3.14.0-271.0.dev`)
 - Go 1.21+: `packages/clash_core/hook/build.dart` compiles the Go core automatically during Flutter builds
-- Android builds need a working Android NDK; desktop builds need the platform's native C toolchain
+- Android builds need a working Android NDK. Desktop builds compile the Go service with `CGO_ENABLED=0`, so no gcc or MSYS2/UCRT environment is required (macOS also needs `swift` for the tray binary)
 - Run `flutter config --enable-dart-data-assets` once before using data assets
 
 > `dependency_overrides` points `flutter_nop`, `nop`, `overlays`, `ui_widgets`, and `nop_gen` at sibling directories under `../packages/*`; keep those repositories next to this one.

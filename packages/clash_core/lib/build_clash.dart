@@ -11,7 +11,8 @@ Future<void> buildClash(BuildInput input, BuildOutputBuilder output) async {
   // iOS runs the Go core in PacketTunnel, which links a device-only archive.
   if (targetOs == OS.iOS) return;
 
-  // 桌面端使用 clash_service 不直接使用， ffi
+  // Desktop platforms use clash_service instead of loading the FFI library
+  // directly, so the hook only builds code assets for Android here.
   if (isFlutter) {
     switch (targetOs) {
       case .macOS || .windows || .linux:
@@ -23,8 +24,9 @@ Future<void> buildClash(BuildInput input, BuildOutputBuilder output) async {
   final goDirectory = input.packageRoot.resolve('core/');
 
   final outputName = targetOs.dylibFileName('clash');
-  // Windows 主机上交叉构建 Android 时，路径也必须按 Windows 形式给出，否则
-  // Go 收到 `/C:/...` 会当成根目录下的 `C:` 目录而失败。
+  // When cross-building Android from a Windows host, the path must still be
+  // given in Windows form; otherwise Go treats `/C:/...` as a `C:` directory
+  // under the root and fails.
   var outputPath = input.outputDirectory
       .resolve(outputName)
       .toFilePath(windows: Platform.isWindows);
