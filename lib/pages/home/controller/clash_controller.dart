@@ -105,12 +105,12 @@ class ClashController extends ProviderBase {
 
     _initialization = _loadInitialState();
     _status = ClashService.watchStatus().listen((status) {
-      if (isLoading) return;
       if (isRunning != status.proxy) {
-         clashEvent.proxyData.refresh();
+        clashEvent.proxyData.refresh();
         _isRunning.value = status.proxy;
       }
       if (isVpnActive != status.vpn) _isVpnActive.value = status.vpn;
+      if (isLoading) return;
       if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
 
@@ -136,10 +136,7 @@ class ClashController extends ProviderBase {
   }
 
   Future<void> _loop() async {
-    if (clashEvent.proxyData case DataFailure _) {
-      clashEvent.proxyData.refresh();
-    }
-    clashEvent.proxyData.scope;
+    clashEvent.proxyData.refresh();
     await clashEvent.proxyData.future;
   }
 
