@@ -163,8 +163,7 @@ mixin StorageMixin {
 class StorageValue<D>
     with
         RefListenableMixin,
-        RefNodeMixin<Ref>,
-        NotifierRefMixin,
+        ChangeNotifierRefBase<D>,
         ValueListenableRefMixin<D> {
   new arg(this.storageItem, this.arg) {
     watchRef(_ref);
@@ -184,7 +183,7 @@ class StorageValue<D>
   set value(D value) {
     if (_read == value) return;
     _value = value;
-    notifyListeners();
+    notify();
   }
 
   Future<void>? _future;
