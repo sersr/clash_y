@@ -50,6 +50,6 @@
 
 ## Flutter Apple Platform Dependencies
 
-- Flutter iOS/macOS projects prefer Swift Package Manager (SPM) for native dependencies; SPM is enabled by default since Flutter 3.44. Do not add CocoaPods/Podfile integration to the app.
-- Flutter plugins in the project should provide a `Package.swift` for each platform and place sources under the SwiftPM package's `Sources/<target>/`; if a plugin still needs to support non-migrated Flutter projects, keep and maintain the Podspec as well.
-- After changing native dependencies, run `flutter pub get` and verify the corresponding Apple platform build; do not rely on `pod install`.
+- Flutter iOS/macOS projects use Swift Package Manager (SPM) for native dependencies; SPM is enabled by default since Flutter 3.44. CocoaPods is not used: do not add Podfile or Podspec files.
+- Flutter plugins in the project provide a `Package.swift` for each platform and place sources under the SwiftPM package's `Sources/<target>/`.
+- After changing native dependencies, run `flutter pub get` and verify the corresponding Apple platform build.

@@ -21,8 +21,7 @@ keeps its existing Packet Tunnel lifecycle.
   `com.aote.clashy.PacketTunnel` for its extension, and
   `group.com.aote.clashy` for the App Group. Use a provisioning profile that
   authorizes the Network Extension and App Group.
-- Run `flutter pub get` to resolve the Flutter plugin's Swift package. Do not
-  run `pod install`; build the app through Flutter or `Runner.xcworkspace`.
+- Run `flutter pub get` to resolve the plugin's Swift package, then build the app through Flutter or `Runner.xcworkspace`.
 - A physical iOS device is required to start the VPN. Simulator builds compile
   the app and extension, but the tunnel data plane is intentionally disabled
   there.
