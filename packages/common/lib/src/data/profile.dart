@@ -10,7 +10,6 @@ extension ProfileExt on Profile {
 
   Future<Map<String, dynamic>> getConfigData() async {
     final data = await _getConfigData();
-    Log.w(configYaml.path);
     _updateProfileData(data);
     return data;
   }

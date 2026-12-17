@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:clashy/event/clash_event.dart';
 import 'package:clashy/pages/home/home.dart';
 import 'package:common/common.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:nop/nop.dart';
 
@@ -33,9 +34,19 @@ class ClashConnectionController extends ProviderBase {
     },
   );
 
+  late AppLifecycleListener _listener;
+
   @override
   void onInit() {
     homeIndex.watchRef(_indexRef);
+    _listener = AppLifecycleListener(
+      onHide: () {
+        toggle(false);
+      },
+      onResume: () {
+        toggle(homeIndex.value == 2);
+      },
+    );
     super.onInit();
   }
 
@@ -73,6 +84,7 @@ class ClashConnectionController extends ProviderBase {
     _sub?.cancel();
     _sub = null;
     _indexRef.dispose();
+    _listener.dispose();
     super.onDispose();
   }
 }

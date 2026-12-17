@@ -19,12 +19,7 @@ class ClashController extends ProviderBase {
 
   final handle1 = SliverOverlapAbsorberHandle();
 
-  /// Controller lifetime, used to poll faster and to stay quiet while the core
-  /// is still coming up.
-  final _boot = Stopwatch()..start();
-
-  bool get _isBooting => _boot.elapsed < const Duration(seconds: 30);
-  final _mainChangedNotifier = <String, int>{}.aMap;
+  final proxyDelays = <String, int>{}.aMap;
 
   final _delayQueue = TaskQueue(channels: 10);
 
@@ -33,7 +28,7 @@ class ClashController extends ProviderBase {
   }
 
   void updateProxyDelay(String key, int delay) {
-    _mainChangedNotifier[key] = delay;
+    proxyDelays[key] = delay;
   }
 
   late final proxyDelay = MultiNotifierRef<int, String>((ref) {
@@ -44,16 +39,16 @@ class ClashController extends ProviderBase {
       return -1;
     }
 
-    return _mainChangedNotifier.watchRef(ref).putIfAbsent(key, proxyDelay);
+    return proxyDelays.watchRef(ref).putIfAbsent(key, proxyDelay);
   });
 
-  final DataStatusScopeDy<ProxiesData> _data = .idle();
-  ProxiesData? get data => _data.data.data;
+  ProxiesData? get data => clashEvent.proxyData.scope.data;
 
   /// 代理数据的节点，`watch(context)` 后数据刷新时 widget 会重建。
-  DataStatusScopeDy<ProxiesData> get dataRaw => _data;
+  NotifierRefAsyncScope<ProxiesData?, dynamic> get dataRaw =>
+      clashEvent.proxyData;
 
-  bool get isActived => _data.data is DataSuccess;
+  bool get isActived => dataRaw.scope is DataSuccess;
 
   /// 代理是否在跑：入站端口（mixed 等）在监听。与 TUN 开不开无关，App 自己
   /// 指向 mixed-port 时同样算「运行中」。
@@ -70,7 +65,7 @@ class ClashController extends ProviderBase {
 
   final DataStatusScope<Null, Null> loading = .idle();
   bool get isLoading {
-    return loading.data is StatusLoading;
+    return loading.scope is StatusLoading;
   }
 
   Future<void> _initialization = Future<void>.value();
@@ -86,8 +81,7 @@ class ClashController extends ProviderBase {
     return proxyName;
   }
 
-  late AppLifecycleListener appLifecycleListener;
-
+ 
   /// core 通过控制 socket 推送的状态流；断线重连由 [ClashService.watchStatus]
   /// 负责，这里只把帧映射到 [isRunning] 与 [isVpnActive]。轮询
   /// [ClashService.isProxyActive] 仍保留，作为流没接上时的兜底。
@@ -123,77 +117,28 @@ class ClashController extends ProviderBase {
     _isRunning.watchRef(_isRunningRef);
     currentProfile.watchRef(_clearDelays);
 
-    startLoop();
     _loop();
-    appLifecycleListener = .new(onHide: _onHide, onResume: _onResume);
   }
 
   @override
   void onDispose() {
     _log?.cancel();
     _traffic?.cancel();
-    _timer?.cancel();
     _status?.cancel();
     _tunRef.dispose();
     _modeRef.dispose();
     _isRunningRef.dispose();
     _clearDelays.dispose();
 
-    appLifecycleListener.dispose();
     super.onDispose();
   }
 
-  final _shown = true.val;
-  void _onHide() {
-    _timer?.cancel();
-    _shown.value = false;
-    stopListen();
-  }
-
-  void _onResume() {
-    _shown.value = true;
-    startLoop();
-  }
-
-  Timer? _timer;
-
-  void startLoop() {
-    if (!mounted) return;
-    if (_timer case var timer? when timer.isActive) return;
-    if (!_shown.value) return;
-
-    // While the core is still coming up on the first run, poll quickly so the
-    // proxy list is not blank for a full 5s round trip; settle afterwards.
-    _timer = Timer(
-      isActived
-          ? const .new(seconds: 30)
-          : (_isBooting ? const .new(seconds: 1) : const .new(seconds: 5)),
-      _loop,
-    );
-  }
-
-  final _timerQueue = TaskQueue();
   Future<void> _loop() async {
-    if (_timerQueue.actived) return _timerQueue.runner;
-    await _timerQueue.run(() async {
-      await _data.load(() async {
-        try {
-          final remoteData = await clashEvent.clashApi.getProxies();
-          if (remoteData != null) {
-            _data.success(remoteData);
-          } else if (!_isBooting) {
-            _data.failure("get null.");
-          }
-        } catch (e, s) {
-          // The core needs a moment to come up on launch; a refused socket in
-          // that window is expected, so keep the state and retry silently.
-          if (!_isBooting) _data.failure(e.toString(), s);
-        }
-        await _queryRunningState();
-      });
-    });
-
-    startLoop();
+    if (clashEvent.proxyData case DataFailure _) {
+      clashEvent.proxyData.refresh();
+    }
+    clashEvent.proxyData.scope;
+    await clashEvent.proxyData.future;
   }
 
   Future<void> _loadInitialState() async {
@@ -204,7 +149,7 @@ class ClashController extends ProviderBase {
       Log.e('Load Clash state failed: $error\n$stackTrace');
       showMsg('Load Clash state failed: $error');
     }
-    _loop();
+    // _loop();
   }
 
   Future<void> _startCoreForInitialization() async {
@@ -351,30 +296,6 @@ class ClashController extends ProviderBase {
     return _loop();
   }
 
-  /// 查询代理与 TUN 两条状态。两者独立：关了 TUN 只有 [isVpnActive] 为 false。
-  Future<bool> _queryRunningState() async {
-    var running = false;
-    try {
-      running = await ClashService.isProxyActive();
-    } catch (e) {
-      Log.e('check Clash status failed: $e');
-    }
-    if (isRunning != running) {
-      _isRunning.value = running;
-    }
-
-    var vpn = false;
-    try {
-      vpn = await ClashService.isVpnActive();
-    } catch (e) {
-      Log.e('check TUN status failed: $e');
-    }
-    if (isVpnActive != vpn) {
-      _isVpnActive.value = vpn;
-    }
-    return running;
-  }
-
   /// 把托盘（服务端）改的模式同步回 App 的设置。
   ///
   /// 只在两边不一致时才动手：App 自己改模式时，重启后的内核报的就是新值，
@@ -463,7 +384,7 @@ class ClashController extends ProviderBase {
   }
 
   void removeProxyDelay() {
-    _mainChangedNotifier.clear();
+    proxyDelays.clear();
   }
 
   Future<void> selectProxy(String selector, String proxy) async {

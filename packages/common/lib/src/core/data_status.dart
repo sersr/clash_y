@@ -176,12 +176,7 @@ typedef DataCache<T, R> = ({DataStatus<T, R> lastData, int key});
 typedef DataStatusScopeDy<T> = DataStatusScope<T, dynamic>;
 typedef DataLoadingScope = DataStatusScope<Null, dynamic>;
 
-typedef DataStatusScopeZone<T> = ({
-  DataStatusScopeDy<T> scope,
-  ValueNotifierRef<int> key,
-});
-
-class DataStatusScope<T, R> with ChangeNotifier {
+class DataStatusScope<T, R> with ChangeNotifier, DataStatusMixin<T, R> {
   new _(this._data) {
     _init();
   }
@@ -205,7 +200,8 @@ class DataStatusScope<T, R> with ChangeNotifier {
 
   final AV<DataStatus<T, R>> _data;
 
-  DataStatus<T, R> get data => _data.value;
+  @override
+  DataStatus<T, R> get scope => _data.value;
 
   /// 状态节点本身，供显式模型的 `watch(context)` / `hold(ref)` 读取。
   AV<DataStatus<T, R>> get raw => _data;
@@ -213,9 +209,27 @@ class DataStatusScope<T, R> with ChangeNotifier {
 
   late final Ref _ref = Ref(onChanged: notifyListeners);
 
+  @override
+  void updateData(DataStatus<T, R> data) {
+    _data.value = data;
+  }
+}
+
+final class _Type<T>;
+
+typedef DataStatusMixinZone<T> = ({
+  DataStatusMixin<T, dynamic> scope,
+  ValueNotifierRef<int> key,
+});
+
+mixin DataStatusMixin<T, R> {
+  DataStatus<T, R> get scope;
+
+  void updateData(DataStatus<T, R> data);
+
   DataCache<T, R> idle(T? data) {
-    final lastData = _data.value;
-    _data.value = .idle(initData: data);
+    final lastData = scope;
+    updateData(.idle(initData: data));
     return (lastData: lastData, key: _keyState);
   }
 
@@ -229,20 +243,20 @@ class DataStatusScope<T, R> with ChangeNotifier {
 
   bool restore(DataCache<T, R> cache) {
     if (cache.key != _key.value) return false;
-    _data.value = cache.lastData;
+    updateData(cache.lastData);
     return true;
   }
 
   DataCache<T, R> loading() {
-    final lastData = _data.value;
-    _data.value = lastData.loading();
+    final lastData = scope;
+    updateData(lastData.loading());
 
     return (lastData: lastData, key: _keyState);
   }
 
   DataCache<T, R> success(T data) {
-    final lastData = _data.value;
-    _data.value = lastData.success(data);
+    final lastData = scope;
+    updateData(lastData.success(data));
 
     return (lastData: lastData, key: _keyState);
   }
@@ -259,9 +273,8 @@ class DataStatusScope<T, R> with ChangeNotifier {
   }
 
   DataCache<T, R> failure([R? error, StackTrace? stackTrace]) {
-    final lastData = _data.value;
-    _data.value = lastData.failure(error, stackTrace);
-
+    final lastData = scope;
+    updateData(lastData.failure(error, stackTrace));
     return (lastData: lastData, key: _keyState);
   }
 
@@ -272,8 +285,8 @@ class DataStatusScope<T, R> with ChangeNotifier {
     return null;
   }
 
-  static DataStatusScopeZone<T>? getCurrentState<T>() {
-    if (Zone.current[_Type<T>] case DataStatusScopeZone<T> value) {
+  static DataStatusMixinZone<T>? getCurrentState<T>() {
+    if (Zone.current[_Type<T>] case DataStatusMixinZone<T> value) {
       return value;
     }
     return null;
@@ -288,7 +301,7 @@ class DataStatusScope<T, R> with ChangeNotifier {
   }
 
   Future<D> load<D>(Future<D> Function() task) {
-    DataStatusScopeZone<T>? state = getCurrentState<T>();
+    DataStatusMixinZone<T>? state = getCurrentState<T>();
 
     final cache = loading();
     if (identical(state?.scope, this)) {
@@ -311,4 +324,68 @@ class DataStatusScope<T, R> with ChangeNotifier {
   }
 }
 
-final class _Type<T>;
+class NotifierRefAsyncScope<T, R>
+    with
+        RefListenableMixin,
+        RefNodeMixin<Ref>,
+        CloseableMixin,
+        NotifierRefMixin,
+        ChangeNotifierRefBase<DataStatus<T, R>>,
+        DataStatusMixin<T, R> {
+  new(this._builder);
+  final Future<T> Function(Ref ref) _builder;
+
+  Future<void>? _future;
+  Future<void>? get future => _future;
+
+  Future<void> _run() async {
+    try {
+      final res = await _builder(childRef);
+      success(res);
+    } catch (e, s) {
+      if (e case R e) {
+        failure(e, s);
+      } else {
+        failure();
+      }
+    }
+  }
+
+  var _scheduled = false;
+  @override
+  void handleInvalidated() {
+    if (_scheduled) return;
+    _scheduled = true;
+
+    scheduleMicrotask(() {
+      _scheduled = false;
+      load(_run);
+    });
+  }
+
+  DataStatus<T, R>? _data;
+  @override
+  DataStatus<T, R> get scope {
+    if (_data case var d?) {
+      return d;
+    }
+    final d = _data = .idle();
+    handleInvalidated();
+    return d;
+  }
+
+  @override
+  void updateData(DataStatus<T, R> data) {
+    if (data == _data) return;
+    _data = data;
+    invalidateDependents();
+  }
+
+  @override
+  void refresh() {
+    handleInvalidated();
+  }
+
+  @override
+  DataStatus<T, R> readValue() => scope;
+}

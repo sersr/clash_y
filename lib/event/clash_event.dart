@@ -175,10 +175,15 @@ final class ClashEvent extends ProviderBase {
       final profile = await currentClashProfile();
       await _writeSettings();
       await _reloadEngine(profile);
+      proxyData.refresh();
     } catch (e) {
       Log.e('apply Clash config failed: $e');
     }
   }
+
+  late final proxyData = NotifierRefAsyncScope(
+    (Ref ref) => clashApi.getProxies(),
+  );
 
   /// 把设置写进 config.yaml。移动端的服务端只认这个文件：重启内核、冷启动都
   /// 按它来，不写的话改了设置也只在这一轮内存里生效。

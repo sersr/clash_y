@@ -157,7 +157,10 @@ class _ProxyCardState extends State<ProxyCard> {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 borderRadius: BorderRadius.circular(5),
                 child: ((BuildContext context) {
-                  final value = clashMainNotifier.getSelector(context, widget.itemName);
+                  final value = clashMainNotifier.getSelector(
+                    context,
+                    widget.itemName,
+                  );
                   final timeout = value == 0;
                   final test = value == -1;
                   var delayStr = timeout

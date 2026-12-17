@@ -20,13 +20,13 @@ void main() {
       if (task != null && nt == null) {
         nt = Timer(.new(seconds: 2), () => data.success('skip'));
       }
-      Log.w('data: ${data.data.runtimeType}');
+      Log.w('data: ${data.scope.runtimeType}');
     });
 
     try {
       await data.load(() => dio.get("https://example.com/"));
     } catch (_) {}
-    Log.w('data: ${data.data.data}');
+    Log.w('data: ${data.scope.data}');
     timer.cancel();
   });
 }

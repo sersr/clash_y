@@ -19,8 +19,8 @@ class _DashboardBodyState extends State<DashboardBody> {
 
   @override
   Widget build(BuildContext context) {
-    final data = clashMainNotifier.dataRaw.watch(context).data;
-    final proxies = data?.proxies ?? [];
+    final data = clashMainNotifier.dataRaw.watch(context);
+    final proxies = data.data?.proxies ?? [];
     final hasData =
         proxies.any((element) => element.proxyHasData()) && proxies.isNotEmpty;
 

@@ -34,7 +34,7 @@ final class RetryNetTask {
   final RetryInterceptor owner;
   final Future<void> Function(RetryNetTask task) run;
   final void Function(RetryNetTask task) onCancel;
-  final DataStatusScopeZone? state;
+  final DataStatusMixinZone? state;
 
   Future? _retrySingle;
 
@@ -152,7 +152,7 @@ class RetryInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     var done = false;
-    final state = DataStatusScope.getCurrentState();
+    final state = DataStatusMixin.getCurrentState();
 
     try {
       final res = await _retryClient.fetch(options);

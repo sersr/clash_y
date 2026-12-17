@@ -29,7 +29,7 @@ final class ClashApi {
     _dio.httpClientAdapter = UnixSocketAdapter(unixSocketPath);
   }
 
-  FutureOr<ProxiesData?> getProxies() async {
+  Future<ProxiesData?> getProxies() async {
     final data = await gets('proxies');
     try {
       final Map<String, Object?> map = json.decode(data);

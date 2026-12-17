@@ -163,6 +163,7 @@ mixin StorageMixin {
 class StorageValue<D>
     with
         RefListenableMixin,
+        CloseableMixin,
         ChangeNotifierRefBase<D>,
         ValueListenableRefMixin<D> {
   new arg(this.storageItem, this.arg) {
