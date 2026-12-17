@@ -81,7 +81,6 @@ class ClashController extends ProviderBase {
     return proxyName;
   }
 
- 
   /// core 通过控制 socket 推送的状态流；断线重连由 [ClashService.watchStatus]
   /// 负责，这里只把帧映射到 [isRunning] 与 [isVpnActive]。轮询
   /// [ClashService.isProxyActive] 仍保留，作为流没接上时的兜底。
@@ -107,7 +106,10 @@ class ClashController extends ProviderBase {
     _initialization = _loadInitialState();
     _status = ClashService.watchStatus().listen((status) {
       if (isLoading) return;
-      if (isRunning != status.proxy) _isRunning.value = status.proxy;
+      if (isRunning != status.proxy) {
+         clashEvent.proxyData.refresh();
+        _isRunning.value = status.proxy;
+      }
       if (isVpnActive != status.vpn) _isVpnActive.value = status.vpn;
       if (status.mode case var mode?) _syncMode(mode);
     }, onError: (Object error) => Log.w('status stream: $error'));
