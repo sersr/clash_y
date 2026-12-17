@@ -1,5 +1,5 @@
 name: app_colors
-description: build_runner 代码生成器，根据颜色定义生成亮/暗主题的 ThemeExtension 颜色扩展。
+description: build_runner generator that produces light/dark ThemeExtension color classes from color definitions.
 version: 1.0.0
 
 environment:
