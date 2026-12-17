@@ -9,10 +9,7 @@ class ScriptSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageScopeHost(
-      debugLabel: 'ScriptSelect',
-      builder: (context, scope) => _ScriptSelectView(current: current),
-    );
+    return _ScriptSelectView(current: current);
   }
 }
 

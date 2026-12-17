@@ -14,10 +14,7 @@ class ScriptEdit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageScopeHost(
-      debugLabel: 'ScriptEdit',
-      builder: (context, scope) => _ScriptEditView(item: item, id: id),
-    );
+    return _ScriptEditView(item: item, id: id);
   }
 }
 

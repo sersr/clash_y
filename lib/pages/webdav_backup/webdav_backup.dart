@@ -10,10 +10,7 @@ class WebDavBackupPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageScopeHost(
-      debugLabel: 'WebDavBackupPage',
-      builder: (context, scope) => const _WebDavBackupPageView(),
-    );
+    return const _WebDavBackupPageView();
   }
 }
 

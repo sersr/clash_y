@@ -10,10 +10,7 @@ class ProfileScriptPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageScopeHost(
-      debugLabel: 'ProfileScriptPage',
-      builder: (context, scope) => const _ProfileScriptPageView(),
-    );
+    return _ProfileScriptPageView();
   }
 }
 
