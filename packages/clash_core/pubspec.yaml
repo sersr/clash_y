@@ -1,5 +1,5 @@
 name: clash_core
-description: "A new Dart FFI package project."
+description: Clashy 的 mihomo 内核（Go）与 Dart FFI/JNI 绑定，通过构建 hook 自动编译并按平台打包原生二进制。
 version: 0.0.1
 
 environment:

@@ -1,8 +1,6 @@
 name: common
-description: "A new Flutter package project."
+description: Clashy 共享基础包：公共组件、存储、颜色主题与工具扩展。
 version: 0.0.1
-homepage:
-
 publish_to: none
 resolution: workspace
 

@@ -1,7 +1,6 @@
 name: app_colors
-description: A sample command-line application.
+description: build_runner 代码生成器，根据颜色定义生成亮/暗主题的 ThemeExtension 颜色扩展。
 version: 1.0.0
-# repository: https://github.com/my_org/my_repo
 
 environment:
   sdk: ^3.15.0-101.0.dev
