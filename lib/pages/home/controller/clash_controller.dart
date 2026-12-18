@@ -292,7 +292,8 @@ class ClashController extends ProviderBase {
 
   Future<void> getData() async {
     await _initialization;
-    return _loop();
+    await _loop();
+    removeProxyDelay();
   }
 
   /// Syncs the mode changed by the tray (service) back to the app settings.
@@ -391,6 +392,7 @@ class ClashController extends ProviderBase {
     return EventQueue.runOne([selector, proxy], () async {
       await clashEvent.clashApi.selectProxy(selector, proxy);
       _loop();
+      clashEvent.ipInfo.refresh();
     });
   }
 
