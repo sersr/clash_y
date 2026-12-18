@@ -77,6 +77,7 @@ Future<void> _buildService(
     binDir: binDir,
     targetOs: targetOs,
     architecture: input.config.code.targetArchitecture,
+    buildTags: _goBuildTags(input),
   );
 
   output.dependencies.add(Uri.file(coreDir.childFile('go.mod').absolute.path));
@@ -88,13 +89,38 @@ Future<void> _buildService(
   }
 }
 
-/// Build tags for desktop Go builds.
+/// Desktop outbound protocols that airport subscriptions never use.
+///
+/// tailscale, zerotier and easytier account for about 23 MB.
+const _liteGoBuildTags = [
+  'with_gvisor',
+  'no_tailscale',
+  'no_zerotier',
+  'no_easytier',
+];
+
+/// Every outbound mihomo supports.
+const _fullGoBuildTags = ['with_gvisor'];
+
+/// Build tags for the service binary.
 ///
 /// `desktopTunOptions` in `clashService.go` defaults the TUN stack to gvisor.
 /// Without `with_gvisor`, sing-tun builds a stub that only returns
 /// `ErrGVisorNotIncluded`, so starting the TUN device fails immediately
 /// (`start tun: gVisor is not included in this build`).
-const goBuildTags = ['with_gvisor'];
+///
+/// The variant comes from `hooks.user_defines.clash_service.variant` in the
+/// app pubspec: `lite` (default) drops the non-airport outbounds, `full`
+/// includes all of them.
+List<String> _goBuildTags(BuildInput input) {
+  final variant = input.userDefines['variant'];
+  if (variant == null || variant == 'lite') return _liteGoBuildTags;
+  if (variant == 'full') return _fullGoBuildTags;
+  throw FormatException(
+    'hooks.user_defines.clash_service.variant must be "lite" or "full", '
+    'got $variant',
+  );
+}
 
 /// Compiles a Go package into [binDir]/[executableName] and returns the output file.
 Future<File> _goBuild({
@@ -104,6 +130,7 @@ Future<File> _goBuild({
   required Directory binDir,
   required OS targetOs,
   required Architecture architecture,
+  required List<String> buildTags,
 }) async {
   final goArchitecture = switch (architecture) {
     Architecture.arm64 => 'arm64',
@@ -137,7 +164,7 @@ Future<File> _goBuild({
     '-ldflags',
     '-s -w',
     '-tags',
-    goBuildTags.join(','),
+    buildTags.join(','),
     '-o',
     temporary.path,
     packagePath,

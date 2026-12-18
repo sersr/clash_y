@@ -74,6 +74,10 @@ flutter build windows --release
 flutter build macos --release
 flutter build linux --release
 flutter build apk --release
+
+# Release packages into dist/ (windows / macos / linux / android / aab / all)
+dart run tools/bin/package.dart windows
+dart run tools/bin/package.dart android --split
 ```
 
 ## Release Builds

@@ -108,3 +108,7 @@ hooks:
   user_defines:
     clash_core:
       isFlutter: true
+    clash_service:
+      # "lite" drops outbound protocols airport subscriptions do not use;
+      # "full" ships every outbound mihomo supports.
+      variant: lite

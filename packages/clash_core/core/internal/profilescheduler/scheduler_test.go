@@ -16,7 +16,21 @@ import (
 const appConfig = `proxies:
     - name: app
       type: ss
+external-controller-unix: /tmp/clashy.sock
+log-level: info
 mixed-port: 7890
+mode: rule
+ipv6: false
+allow-lan: false
+geox-url:
+    geoip: https://cdn.example.com/geoip.dat
+tun:
+    enable: false
+    stack: gvisor
+dns:
+    enable: true
+    nameserver:
+        - 223.5.5.5
 `
 
 const subscriptionConfig = `proxies:

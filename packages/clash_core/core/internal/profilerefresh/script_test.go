@@ -18,6 +18,15 @@ proxy-groups:
 log-level: info
 `
 
+func mustRunScript(t *testing.T, configText, script string) string {
+	t.Helper()
+	got, err := RunScript(configText, script)
+	if err != nil {
+		t.Fatalf("RunScript: %v", err)
+	}
+	return got
+}
+
 // Every platform takes the object main() returns; a JSON string is a mistake
 // that must fail here too, otherwise only Go would accept the script.
 func TestRunProfileScriptRejectsJSONString(t *testing.T) {
@@ -25,7 +34,7 @@ func TestRunProfileScriptRejectsJSONString(t *testing.T) {
 function main(config) {
   return JSON.stringify(config);
 }`
-	if got := RunScript(scriptTestConfig, script); got != scriptTestConfig {
+	if got, err := RunScript(scriptTestConfig, script); err == nil {
 		t.Fatalf("a JSON string return was accepted:\n%s", got)
 	}
 }
@@ -38,7 +47,7 @@ function main(config) {
   return config;
 }`
 
-	result := RunScript(scriptTestConfig, script)
+	result := mustRunScript(t, scriptTestConfig, script)
 	if strings.Contains(result, "name: b") {
 		t.Fatalf("script did not drop proxy b:\n%s", result)
 	}
@@ -64,7 +73,7 @@ function main() {
   profileConfig.mode = "direct";
   return profileConfig;
 }`
-	result := RunScript(scriptTestConfig, script)
+	result := mustRunScript(t, scriptTestConfig, script)
 	if !strings.Contains(result, "mode: direct") {
 		t.Fatalf("global profileConfig was not visible:\n%s", result)
 	}
@@ -73,7 +82,7 @@ function main() {
 func TestRunProfileScriptKeepsScalarTypes(t *testing.T) {
 	script := `function main(config) { return config; }`
 	config := "mixed-port: 7890\nallow-lan: true\nsecret: \"\"\ntolerance: 0.5\nname: \"1.2.3\"\n"
-	got := RunScript(config, script)
+	got := mustRunScript(t, config, script)
 	for _, want := range []string{
 		"mixed-port: 7890\n",
 		"allow-lan: true\n",
@@ -94,7 +103,7 @@ func TestRunProfileScriptReturnsObject(t *testing.T) {
 function main(config) {
   return { ...config, mode: "direct" };
 }`
-	result := RunScript(scriptTestConfig, script)
+	result := mustRunScript(t, scriptTestConfig, script)
 	if !strings.Contains(result, "mode: direct") {
 		t.Fatalf("script return object was ignored:\n%s", result)
 	}
@@ -113,12 +122,12 @@ func TestProfileScriptRunsBeforeAppOverrides(t *testing.T) {
   config["scripted-key"] = true;
   return config;
 }`
-	scripted := RunScript(download, script)
-	merged, err := applyOverrides(scripted, "mode: global\nmixed-port: 4321\n")
+	scripted := mustRunScript(t, download, script)
+	merged, err := applyOverrides(scripted, completeAppConfig)
 	if err != nil {
 		t.Fatalf("apply overrides: %v", err)
 	}
-	for _, want := range []string{"mode: global\n", "mixed-port: 4321\n", "scripted-key: true\n"} {
+	for _, want := range []string{"mode: global\n", "mixed-port: 7890\n", "scripted-key: true\n"} {
 		if !strings.Contains(merged, want) {
 			t.Fatalf("missing %q in merged config:\n%s", want, merged)
 		}
@@ -138,7 +147,7 @@ func TestRunProfileScriptSupportsModernSyntax(t *testing.T) {
 		"  config.note = first ? `seen ${first.name}` : \"none\";\n" +
 		"  return config;\n" +
 		"}"
-	result := RunScript(scriptTestConfig, script)
+	result := mustRunScript(t, scriptTestConfig, script)
 	if !strings.Contains(result, "name: 1-a\n") {
 		t.Fatalf("arrow/destructuring/template literal did not run:\n%s", result)
 	}
@@ -147,7 +156,9 @@ func TestRunProfileScriptSupportsModernSyntax(t *testing.T) {
 	}
 }
 
-func TestRunProfileScriptKeepsConfigOnFailure(t *testing.T) {
+// A failed script aborts the refresh so the unscripted subscription never
+// overwrites the config already on disk.
+func TestRunProfileScriptFails(t *testing.T) {
 	cases := map[string]string{
 		"syntax error":     `function main(config) { return config; `,
 		"throws":           `function main() { throw new Error("boom"); }`,
@@ -156,26 +167,28 @@ func TestRunProfileScriptKeepsConfigOnFailure(t *testing.T) {
 		"json string":      `function main() { return "not json"; }`,
 		"array return":     `function main() { return []; }`,
 		"number return":    `function main() { return 42; }`,
+		"non-map config":   `function main(c) { return c; }`,
 	}
 	for name, script := range cases {
-		got := RunScript(scriptTestConfig, script)
-		if got != scriptTestConfig {
-			t.Errorf("%s: config changed by a failing script:\n%s", name, got)
+		config := scriptTestConfig
+		if name == "non-map config" {
+			config = "- a\n"
+		}
+		if got, err := RunScript(config, script); err == nil {
+			t.Errorf("%s: expected an error, got:\n%s", name, got)
 		}
 	}
 }
 
 func TestRunProfileScriptWithoutScript(t *testing.T) {
 	for _, script := range []string{"", "   \n\t"} {
-		if got := RunScript(scriptTestConfig, script); got != scriptTestConfig {
+		got, err := RunScript(scriptTestConfig, script)
+		if err != nil {
+			t.Errorf("blank script failed: %v", err)
+		}
+		if got != scriptTestConfig {
 			t.Errorf("blank script changed the config:\n%s", got)
 		}
-	}
-}
-
-func TestRunProfileScriptRejectsNonMapConfig(t *testing.T) {
-	if got := RunScript("- a\n", `function main(c) { return c; }`); got != "- a\n" {
-		t.Fatalf("non-map config was not kept:\n%s", got)
 	}
 }
 
@@ -185,18 +198,17 @@ func TestRunProfileScriptTimesOut(t *testing.T) {
 	defer func() { scriptTimeout = previous }()
 
 	started := time.Now()
-	got := RunScript(scriptTestConfig, `function main(c) { while (true) {} }`)
-	if got != scriptTestConfig {
-		t.Fatalf("timed out script changed the config:\n%s", got)
+	if _, err := RunScript(scriptTestConfig, `function main(c) { while (true) {} }`); err == nil {
+		t.Fatalf("a timed out script was accepted")
 	}
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Fatalf("script interrupt took %s", elapsed)
 	}
 }
 
-func TestRunProfileScriptIgnoresOversizedScript(t *testing.T) {
+func TestRunProfileScriptRejectsOversizedScript(t *testing.T) {
 	script := "function main(c) { return JSON.stringify(c); }" + strings.Repeat(" ", maxScriptSize)
-	if got := RunScript(scriptTestConfig, script); got != scriptTestConfig {
-		t.Fatalf("oversized script was executed")
+	if _, err := RunScript(scriptTestConfig, script); err == nil {
+		t.Fatalf("oversized script was accepted")
 	}
 }

@@ -58,6 +58,30 @@ var overrideKeys = []string{
 	"geox-url",
 }
 
+// requiredOverrideKeys are the app-owned keys every config must carry: the app
+// always writes them, so a config missing one is not a complete app config and
+// refreshing over it would drop settings the app relies on.
+//
+// external-controller-unix and external-controller-pipe are excluded here
+// because the app writes exactly one of them depending on the platform.
+var requiredOverrideKeys = []string{
+	"log-level",
+	"mixed-port",
+	"mode",
+	"ipv6",
+	"allow-lan",
+	"tun",
+	"dns",
+	"geox-url",
+}
+
+// controllerKeys are mutually exclusive: Windows uses the named pipe, every
+// other platform uses the unix socket.
+var controllerKeys = []string{
+	"external-controller-unix",
+	"external-controller-pipe",
+}
+
 // download fetches a subscription body.
 func download(url string) (string, error) {
 	if strings.TrimSpace(url) == "" {
@@ -108,9 +132,13 @@ func Refresh(url string, script string, current string) (string, error) {
 }
 
 // merge applies script to downloaded and then overlays the app-owned keys of
-// current.
+// current. Any failure fails the whole refresh so the caller keeps the config
+// already on disk.
 func merge(downloaded string, script string, current string) (string, error) {
-	scripted := RunScript(downloaded, script)
+	scripted, err := RunScript(downloaded, script)
+	if err != nil {
+		return "", err
+	}
 	return applyOverrides(scripted, current)
 }
 
@@ -121,21 +149,16 @@ func merge(downloaded string, script string, current string) (string, error) {
 //	<script>
 //	main(profileConfig) -> the config object
 //
-// Any failure keeps the untouched config: a broken script must not silently
-// produce a different running configuration.
-func RunScript(configText string, script string) string {
+// A broken script is a failure: it must abort the refresh instead of writing
+// the unscripted subscription over the config already on disk.
+func RunScript(configText string, script string) (string, error) {
 	if strings.TrimSpace(script) == "" {
-		return configText
+		return configText, nil
 	}
 	if len(script) > maxScriptSize {
-		return configText
+		return "", errors.New("profile script is too large")
 	}
-
-	out, err := evaluateScript(configText, script)
-	if err != nil {
-		return configText
-	}
-	return out
+	return evaluateScript(configText, script)
 }
 
 func evaluateScript(configText string, script string) (result string, err error) {
@@ -264,15 +287,15 @@ func convertJSONNumbers(value any) any {
 	}
 }
 
-// ApplyOverrides keeps the app-owned top-level keys of current in downloaded.
+// applyOverrides keeps the app-owned top-level keys of current in downloaded.
 func applyOverrides(downloaded string, current string) (string, error) {
 	var currentDoc yaml.Node
 	if err := yaml.Unmarshal([]byte(current), &currentDoc); err != nil {
-		return downloaded, nil
+		return "", fmt.Errorf("parse current config: %w", err)
 	}
 	currentMapping := documentMapping(&currentDoc)
 	if currentMapping == nil {
-		return downloaded, nil
+		return "", errors.New("current config is not a YAML map")
 	}
 
 	var downloadedDoc yaml.Node
@@ -282,6 +305,26 @@ func applyOverrides(downloaded string, current string) (string, error) {
 	downloadedMapping := documentMapping(&downloadedDoc)
 	if downloadedMapping == nil {
 		return "", errors.New("downloaded config is not a YAML map")
+	}
+
+	missing := make([]string, 0, len(requiredOverrideKeys)+1)
+	for _, key := range requiredOverrideKeys {
+		if mappingValue(currentMapping, key) == nil {
+			missing = append(missing, key)
+		}
+	}
+	controllerFound := false
+	for _, key := range controllerKeys {
+		if mappingValue(currentMapping, key) != nil {
+			controllerFound = true
+			break
+		}
+	}
+	if !controllerFound {
+		missing = append(missing, "external-controller-unix|external-controller-pipe")
+	}
+	if len(missing) > 0 {
+		return "", fmt.Errorf("current config is missing app-owned keys: %s", strings.Join(missing, ", "))
 	}
 
 	for _, key := range overrideKeys {

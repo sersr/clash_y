@@ -1,6 +1,30 @@
 # scripts
 
 - clean
+- package
+
+## package
+
+```sh
+dart run tools/bin/package.dart <platform> [options]
+```
+
+Builds a release package and copies it to `dist/`. Platforms: `windows`, `macos`,
+`linux`, `android` (APK), `aab` (App Bundle), `all` (Android plus the host's
+desktop platform).
+
+Options:
+
+- `--variant lite|full`: `clashy_service` binary variant; defaults to the value
+  under `hooks.user_defines.clash_service.variant` in the root `pubspec.yaml`.
+  The pubspec is restored after the build.
+- `--split`: Android only; build per-ABI APKs (`flutter build apk --split-per-abi`)
+- `--no-obfuscate`: skip `--obfuscate --split-debug-info=build/symbols/<platform>`
+- `--no-package`: only run `flutter build`, without archiving into `dist/`
+
+Artifacts are named `clashy-<version>-<variant>-<platform>[-<abi>].<ext>`.
+Android mirrors are not cleaned automatically: run `clean.dart cache` before
+packaging an APK after changing the Go core.
 
 ## clean
 
