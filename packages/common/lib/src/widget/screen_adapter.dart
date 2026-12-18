@@ -47,7 +47,9 @@ class ScreenPixelRatioSize extends ScreenPixelRatio {
           range.min,
           range.max,
         );
-        newPixelRatio = devicePixelRatio / ratio; // logical short side = physical short side x ratio
+        newPixelRatio =
+            devicePixelRatio /
+            ratio; // logical short side = physical short side x ratio
     }
 
     return newPixelRatio;
@@ -146,6 +148,11 @@ mixin ScreenAdapterBinding on WidgetsBinding {
 
   @override
   ViewConfiguration createViewConfigurationFor(RenderView renderView) {
+    final rate = renderView.flutterView.display.refreshRate;
+    if (resamplingEnabled) {
+      samplingOffset = .new(milliseconds: -1000 ~/ rate - 1);
+    }
+
     final newPixelRatio = getPixelRatio(renderView.flutterView.display);
     if (newPixelRatio == null) {
       return ViewConfiguration.fromView(renderView.flutterView);
@@ -172,10 +179,10 @@ final class MyFlutterBinding extends WidgetsFlutterBinding
 
   static MyFlutterBinding? _instance;
   static MyFlutterBinding get instance => BindingBase.checkInstance(_instance);
-  static WidgetsBinding ensureInitialized() {
+  static MyFlutterBinding ensureInitialized() {
     if (_instance == null) {
       MyFlutterBinding._();
     }
-    return WidgetsBinding.instance;
+    return MyFlutterBinding.instance;
   }
 }

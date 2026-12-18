@@ -13,6 +13,8 @@ import 'pages/app.dart';
 
 void main() async {
   final binding = MyFlutterBinding.ensureInitialized();
+  binding.screenPixelRatio = ScreenPixelRatioSize();
+  binding.resamplingEnabled = true;
 
   requestNotification();
 
