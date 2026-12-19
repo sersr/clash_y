@@ -9,7 +9,6 @@ environment:
   flutter: ">=1.17.0"
 
 dependencies:
-  dio: ^5.11.1
   file: ^7.0.1
   flutter:
     sdk: flutter
@@ -42,6 +41,9 @@ dependencies:
   overlays:
     git:
       url: https://github.com/sersr/overlays.git
+  nop_kit:
+    git:
+      url: https://github.com/sersr/nop_kit.git
   equatable: ^2.1.0
   meta: ^1.19.0
   ui_widgets:
@@ -58,7 +60,6 @@ dependencies:
   webdav_client_plus: ^3.0.0
   js_interpreter: ^0.0.5
   dartjs: ^0.1.1
-  connectivity_plus: ^7.3.2
 
 dev_dependencies:
   flutter_test:

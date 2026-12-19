@@ -88,6 +88,8 @@ dependency_overrides:
     path: ../packages/flutter_nop
   nop:
     path: ../packages/nop
+  nop_kit:
+    path: ../packages/nop_kit
   overlays:
     path: ../packages/overlays
   ui_widgets:

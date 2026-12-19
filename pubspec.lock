@@ -1067,6 +1067,13 @@ packages:
       relative: true
     source: path
     version: "0.4.3"
+  nop_kit:
+    dependency: "direct overridden"
+    description:
+      path: "../packages/nop_kit"
+      relative: true
+    source: path
+    version: "0.1.0"
   objective_c:
     dependency: transitive
     description:
