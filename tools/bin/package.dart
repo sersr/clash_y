@@ -53,17 +53,15 @@ Future<void> main(List<String> args) async {
       _replaceVariant(originalPubspec, options.variant!),
       flush: true,
     );
-    stdout.writeln('[package] variant: $configuredVariant -> ${options.variant}');
+    stdout.writeln(
+      '[package] variant: $configuredVariant -> ${options.variant}',
+    );
   }
 
   try {
     for (final platform in platforms) {
       stdout.writeln('[package] building $platform ($variant)...');
-      final exit = await _runFlutterBuild(
-        root,
-        platform,
-        options,
-      );
+      final exit = await _runFlutterBuild(root, platform, options);
       if (exit != 0) {
         stderr.writeln('[package] flutter build $platform failed ($exit)');
         exitCode = exit;
@@ -215,7 +213,11 @@ String _readVariant(String pubspec) {
       continue;
     }
     if (trimmed.startsWith('variant:')) {
-      final value = trimmed.substring('variant:'.length).split('#').first.trim();
+      final value = trimmed
+          .substring('variant:'.length)
+          .split('#')
+          .first
+          .trim();
       if (value == 'lite' || value == 'full') return value;
     }
   }
@@ -244,7 +246,8 @@ String _replaceVariant(String pubspec, String variant) {
     }
     if (trimmed.startsWith('variant:')) {
       final prefix = line.substring(0, indent);
-      lines[index] = '$prefix'
+      lines[index] =
+          '$prefix'
           'variant: $variant';
       return '${lines.join('\n')}${trailingNewline ? '\n' : ''}';
     }
@@ -347,7 +350,8 @@ Future<List<File>> _collectArtifacts(
       final source = root.childFile(
         'build/app/outputs/bundle/release/app-release.aab',
       );
-      if (!source.existsSync()) throw StateError('AAB not found: ${source.path}');
+      if (!source.existsSync())
+        throw StateError('AAB not found: ${source.path}');
       final target = dist.childFile('$prefix-android.aab');
       source.copySync(target.path);
       return [target];
@@ -362,11 +366,11 @@ Future<List<File>> _collectArtifacts(
       final script =
           "Compress-Archive -Path '${p.join(source.path, '*')}' "
           "-DestinationPath '${target.path}' -Force";
-      final exit = await _run(
-        'powershell',
-        ['-NoProfile', '-Command', script],
-        root,
-      );
+      final exit = await _run('powershell', [
+        '-NoProfile',
+        '-Command',
+        script,
+      ], root);
       if (exit != 0) throw StateError('compress Windows build failed');
       return [target];
 
@@ -379,11 +383,13 @@ Future<List<File>> _collectArtifacts(
       }
       final target = dist.childFile('$prefix-macos.zip');
       if (target.existsSync()) target.deleteSync();
-      final exit = await _run(
-        'ditto',
-        ['-c', '-k', '--keepParent', source.path, target.path],
-        root,
-      );
+      final exit = await _run('ditto', [
+        '-c',
+        '-k',
+        '--keepParent',
+        source.path,
+        target.path,
+      ], root);
       if (exit != 0) throw StateError('zip macOS build failed');
       return [target];
 
@@ -394,11 +400,13 @@ Future<List<File>> _collectArtifacts(
       }
       final target = dist.childFile('$prefix-linux-x64.tar.gz');
       if (target.existsSync()) target.deleteSync();
-      final exit = await _run(
-        'tar',
-        ['-czf', target.path, '-C', source.path, '.'],
-        root,
-      );
+      final exit = await _run('tar', [
+        '-czf',
+        target.path,
+        '-C',
+        source.path,
+        '.',
+      ], root);
       if (exit != 0) throw StateError('archive Linux build failed');
       return [target];
   }

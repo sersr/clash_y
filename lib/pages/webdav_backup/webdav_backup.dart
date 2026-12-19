@@ -65,10 +65,10 @@ class _WebDavBackupPageViewState extends State<_WebDavBackupPageView> {
           child: Column(
             children: [
               ((BuildContext context) => SettingItem(
-                    label: 'Automatic daily sync',
-                    enabled: controller.autoSync.watch(context),
-                    onTap: controller.toggleAutoSync,
-                  )).ns,
+                label: 'Automatic daily sync',
+                enabled: controller.autoSync.watch(context),
+                onTap: controller.toggleAutoSync,
+              )).ns,
               const SettingDiv(),
               SettingItem(
                 label: 'Save settings',

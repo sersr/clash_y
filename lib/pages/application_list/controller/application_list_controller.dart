@@ -24,8 +24,14 @@ class ApplicationListController extends ProviderBase {
   final _storedBlackList = SettingsHive.disAllowApplications.val;
   final _storedMode = SettingsHive.applicationListMode.val;
 
-  late final AList<String> whiteList = _storedWhiteList.value.toList().val.aList;
-  late final AList<String> blackList = _storedBlackList.value.toList().val.aList;
+  late final AList<String> whiteList = _storedWhiteList.value
+      .toList()
+      .val
+      .aList;
+  late final AList<String> blackList = _storedBlackList.value
+      .toList()
+      .val
+      .aList;
   late final mode = _storedMode.value.val;
 
   final showSystemApps = false.val;
@@ -97,10 +103,16 @@ class ApplicationListController extends ProviderBase {
   AV<String?> get loadErrorRaw => _loadError;
 
   late final hasChanged = ((Ref ref) {
-    if (!equal.equals(_storedBlackList.watchRef(ref), blackList.watchRef(ref))) {
+    if (!equal.equals(
+      _storedBlackList.watchRef(ref),
+      blackList.watchRef(ref),
+    )) {
       return true;
     }
-    if (!equal.equals(_storedWhiteList.watchRef(ref), whiteList.watchRef(ref))) {
+    if (!equal.equals(
+      _storedWhiteList.watchRef(ref),
+      whiteList.watchRef(ref),
+    )) {
       return true;
     }
     return mode.watchRef(ref) != _storedMode.watchRef(ref);

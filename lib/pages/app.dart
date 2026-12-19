@@ -19,39 +19,39 @@ class _ClashAppState extends State<ClashApp> {
   Widget build(BuildContext context) {
     return ProviderContainer(
       child: MaterialApp.router(
-      routerConfig: router,
-      restorationScopeId: 'clashy',
-      debugShowCheckedModeBanner: false,
-      onNavigationNotification: (notification) {
-        SystemNavigator.setFrameworkHandlesBack(true);
-        return true;
-      },
-      theme: ThemeData.light().copyWith(
-        extensions: [AppColorsType.light.colors],
-      ),
-      darkTheme: ThemeData.dark().copyWith(
-        extensions: [AppColorsType.dark.colors],
-      ),
-      themeMode: AppSettings.themeMode.watch(context),
-      shortcuts: {
-        SingleActivator(
-          LogicalKeyboardKey.keyW,
-          control: defaultTargetPlatform != .macOS,
-          meta: defaultTargetPlatform == .macOS,
-        ): const QuitIntent(),
-      },
-      actions: {
-        QuitIntent: CallbackAction<QuitIntent>(
-          onInvoke: (intent) {
-            WidgetsBinding.instance.exitApplication(AppExitType.cancelable);
-            return null;
-          },
+        routerConfig: router,
+        restorationScopeId: 'clashy',
+        debugShowCheckedModeBanner: false,
+        onNavigationNotification: (notification) {
+          SystemNavigator.setFrameworkHandlesBack(true);
+          return true;
+        },
+        theme: ThemeData.light().copyWith(
+          extensions: [AppColorsType.light.colors],
         ),
-      },
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (context, child) {
-        return UnFocus(child: child);
-      },
+        darkTheme: ThemeData.dark().copyWith(
+          extensions: [AppColorsType.dark.colors],
+        ),
+        themeMode: AppSettings.themeMode.watch(context),
+        shortcuts: {
+          SingleActivator(
+            LogicalKeyboardKey.keyW,
+            control: defaultTargetPlatform != .macOS,
+            meta: defaultTargetPlatform == .macOS,
+          ): const QuitIntent(),
+        },
+        actions: {
+          QuitIntent: CallbackAction<QuitIntent>(
+            onInvoke: (intent) {
+              WidgetsBinding.instance.exitApplication(AppExitType.cancelable);
+              return null;
+            },
+          ),
+        },
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) {
+          return UnFocus(child: child);
+        },
       ),
     );
   }

@@ -61,38 +61,38 @@ class _ScriptEditState extends State<_ScriptEditView> {
         child: SafeArea(
           bottom: false,
           child: TextField(
-              controller: controller.titleController,
-              style: .new(
-                color: Colors.black,
-                fontWeight: .w500,
-                fontSize: 18.sp,
+            controller: controller.titleController,
+            style: .new(
+              color: Colors.black,
+              fontWeight: .w500,
+              fontSize: 18.sp,
+            ),
+            textAlignVertical: .center,
+            decoration: .new(
+              isCollapsed: true,
+              border: .none,
+              contentPadding: .symmetric(vertical: 12),
+              prefixIconConstraints: .new(minHeight: 50.h),
+              constraints: .new(minHeight: 50.h),
+              isDense: true,
+              prefixIcon: Padding(
+                padding: .only(right: 10),
+                child: ((BuildContext context) {
+                  return PopScope(
+                    canPop: controller.canPop.watch(context),
+                    onPopInvokedWithResult: (didPop, result) {
+                      if (didPop) return;
+                      _save();
+                    },
+                    child: BaseBackClosedButton.black(onBack: _save),
+                  );
+                }).ns,
               ),
-              textAlignVertical: .center,
-              decoration: .new(
-                isCollapsed: true,
-                border: .none,
-                contentPadding: .symmetric(vertical: 12),
-                prefixIconConstraints: .new(minHeight: 50.h),
-                constraints: .new(minHeight: 50.h),
-                isDense: true,
-                prefixIcon: Padding(
-                  padding: .only(right: 10),
-                  child: ((BuildContext context) {
-                    return PopScope(
-                      canPop: controller.canPop.watch(context),
-                      onPopInvokedWithResult: (didPop, result) {
-                        if (didPop) return;
-                        _save();
-                      },
-                      child: BaseBackClosedButton.black(onBack: _save),
-                    );
-                  }).ns,
-                ),
-                suffixIcon: TextClearSufWidget(
-                  controller: controller.titleController,
-                ),
+              suffixIcon: TextClearSufWidget(
+                controller: controller.titleController,
               ),
             ),
+          ),
         ),
       ),
       // body: Container(color: const Color(0xFF15191D), child: _build.cs),

@@ -56,19 +56,19 @@ class _ClashSettingsState extends State<ClashSettings> {
     }).ns;
 
     final tunEnabled = ((BuildContext context) => SettingItem(
-          label: "Tun",
-          enabled: SettingsHive.tunEnabled.watch(context),
-          onTap: () {
-            SettingsHive.tunEnabled.value = !SettingsHive.tunEnabled.value;
-          },
-        )).ns;
+      label: "Tun",
+      enabled: SettingsHive.tunEnabled.watch(context),
+      onTap: () {
+        SettingsHive.tunEnabled.value = !SettingsHive.tunEnabled.value;
+      },
+    )).ns;
     final ipv6Enabled = ((BuildContext context) => SettingItem(
-          label: "Ipv6",
-          enabled: SettingsHive.ipv6.watch(context),
-          onTap: () {
-            SettingsHive.ipv6.value = !SettingsHive.ipv6.value;
-          },
-        )).ns;
+      label: "Ipv6",
+      enabled: SettingsHive.ipv6.watch(context),
+      onTap: () {
+        SettingsHive.ipv6.value = !SettingsHive.ipv6.value;
+      },
+    )).ns;
 
     final tunStack = ((BuildContext context) {
       final value = SettingsHive.tunStack.watch(context);
