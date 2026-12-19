@@ -110,8 +110,8 @@ mixin StorageEnum<D> on Enum {
 
   Object keyArg(Object? arg) => key;
 
-  Future<void> _saveValue(D? value) {
-    return target._saveData(key, value);
+  Future<void> _saveValue(Object? arg, D? value) {
+    return target._saveData(keyArg(arg), value);
   }
 
   dynamic get key => this;
@@ -191,7 +191,7 @@ class StorageValue<D>
   Future<void>? get future => _future;
 
   void _onChanged() {
-    _future = storageItem._saveValue(value);
+    _future = storageItem._saveValue(arg, _value);
   }
 
   @override
